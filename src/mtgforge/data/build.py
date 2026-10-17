@@ -22,7 +22,16 @@ from mtgforge.data.scryfall import bulk_path, iter_cards
 from mtgforge.paths import PROCESSED_DIR
 
 # Layouts que no son cartas de juego normales o que tienen varias caras.
-EXCLUDED_LAYOUTS = {"planar", "scheme", "token", "double_faced_token", "emblem", "art_series", "vanguard", "meld"}
+EXCLUDED_LAYOUTS = {
+    "planar",
+    "scheme",
+    "token",
+    "double_faced_token",
+    "emblem",
+    "art_series",
+    "vanguard",
+    "meld",
+}
 EXCLUDED_SET_TYPES = {"token", "memorabilia", "funny", "minigame", "alchemy"}
 
 SPLITS = (("train", 0.90), ("val", 0.95), ("test", 1.0))
@@ -62,8 +71,12 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
         "name": normalize(card.get("printed_name") if printed else card["name"]),
         "mana_cost": card.get("mana_cost", ""),
         "cmc": card.get("cmc", 0.0),
-        "type_line": normalize(card.get("printed_type_line") if printed else card["type_line"]),
-        "text": normalize_rules_text(card.get("printed_text") if printed else card.get("oracle_text")),
+        "type_line": normalize(
+            card.get("printed_type_line") if printed else card["type_line"]
+        ),
+        "text": normalize_rules_text(
+            card.get("printed_text") if printed else card.get("oracle_text")
+        ),
         "power": card.get("power", ""),
         "toughness": card.get("toughness", ""),
         "loyalty": card.get("loyalty", ""),
@@ -88,11 +101,17 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
 
 
 def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
-    oracle = {c["oracle_id"]: c for c in iter_cards(bulk_path("oracle_cards")) if c.get("oracle_id")}
+    oracle = {
+        c["oracle_id"]: c
+        for c in iter_cards(bulk_path("oracle_cards"))
+        if c.get("oracle_id")
+    }
 
     best: dict[str, dict] = {}
     seen_oracle: set[str] = set()
-    for card in tqdm(iter_cards(bulk_path("all_cards")), desc=f"all_cards ({lang})", unit=" cartas"):
+    for card in tqdm(
+        iter_cards(bulk_path("all_cards")), desc=f"all_cards ({lang})", unit=" cartas"
+    ):
         if not is_candidate(card, lang):
             continue
         seen_oracle.add(card["oracle_id"])
@@ -113,22 +132,30 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     names_path = out_dir / f"names_{lang}.txt"
-    names_path.write_text("\n".join(r["name"] for r in records) + "\n", encoding="utf-8")
+    names_path.write_text(
+        "\n".join(r["name"] for r in records) + "\n", encoding="utf-8"
+    )
 
-    print(f"Cartas únicas en '{lang}': {len(seen_oracle)}; con datos completos: {len(records)}")
+    print(
+        f"Cartas únicas en '{lang}': {len(seen_oracle)}; con datos completos: {len(records)}"
+    )
     print("Splits:", dict(Counter(r["split"] for r in records)))
     print(f"Guardado en {cards_path} y {names_path}")
     return records
 
 
-def load_cards(lang: str = "es", split: str | None = None, data_dir: Path = PROCESSED_DIR) -> list[dict]:
+def load_cards(
+    lang: str = "es", split: str | None = None, data_dir: Path = PROCESSED_DIR
+) -> list[dict]:
     with open(data_dir / f"cards_{lang}.jsonl", encoding="utf-8") as f:
         cards = [json.loads(line) for line in f]
     return [c for c in cards if split is None or c["split"] == split]
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--lang", default="es")
     args = parser.parse_args()
     build(args.lang)

@@ -96,9 +96,7 @@ def card_to_text(card: dict) -> str:
     return " ".join(parts)
 
 
-_FIELD_RE = re.compile(
-    "(" + "|".join(re.escape(t) for t in SPECIAL_TOKENS) + ")"
-)
+_FIELD_RE = re.compile("(" + "|".join(re.escape(t) for t in SPECIAL_TOKENS) + ")")
 
 
 def text_to_card(text: str) -> dict[str, str]:

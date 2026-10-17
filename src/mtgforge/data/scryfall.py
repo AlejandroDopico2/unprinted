@@ -40,7 +40,10 @@ def download_bulk(kind: str, raw_dir: Path = RAW_DIR, force: bool = False) -> Pa
     with requests.get(url, headers=HEADERS, stream=True, timeout=60) as r:
         r.raise_for_status()
         total = int(r.headers.get("content-length", 0))
-        with open(tmp, "wb") as f, tqdm(total=total, unit="B", unit_scale=True, desc=kind) as bar:
+        with (
+            open(tmp, "wb") as f,
+            tqdm(total=total, unit="B", unit_scale=True, desc=kind) as bar,
+        ):
             for chunk in r.iter_content(chunk_size=1 << 20):
                 f.write(chunk)
                 bar.update(len(chunk))
@@ -58,7 +61,9 @@ def iter_cards(path: Path) -> Iterator[dict]:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kinds", nargs="*", default=["oracle_cards", "all_cards"], choices=BULK_TYPES)
+    parser.add_argument(
+        "kinds", nargs="*", default=["oracle_cards", "all_cards"], choices=BULK_TYPES
+    )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     for kind in args.kinds:

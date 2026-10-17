@@ -14,10 +14,15 @@ Cuando Glissa, artesana de la naturaleza entre, pon un contador +1/+1 sobre cada
 
 ## Instalación
 
+Con [uv](https://docs.astral.sh/uv/) (instala Python 3.12 y torch con CUDA 12.8 si hace falta):
+
 ```bash
-pip install -e ".[gpt2,tune,dev]"
-pre-commit install --hook-type pre-commit --hook-type commit-msg
+uv sync --all-groups          # dependencias + grupos dev y tune
+uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
+uv run pytest
 ```
+
+Todos los comandos de abajo se lanzan con `uv run`.
 
 ## Datos
 
@@ -25,8 +30,8 @@ Los datos salen de los [bulk data de Scryfall](https://scryfall.com/docs/api/bul
 (no se hace scraping carta a carta) y no se guardan en git.
 
 ```bash
-python -m mtgforge.data.scryfall            # descarga oracle_cards + all_cards (~425 MB)
-python -m mtgforge.data.build --lang es     # -> data/processed/cards_es.jsonl
+uv run python -m mtgforge.data.scryfall            # descarga oracle_cards + all_cards (~425 MB)
+uv run python -m mtgforge.data.build --lang es     # -> data/processed/cards_es.jsonl
 ```
 
 `build` se queda con una fila por carta única (`oracle_id`): la impresión en español
@@ -47,9 +52,9 @@ autorreferencias al nombre de la carta se sustituyen por `~`:
 ### Nombres: RNN por caracteres
 
 ```bash
-python -m mtgforge.rnn.train                      # -> models/rnn_names.pt
-python -m mtgforge.rnn.generate -n 10 --prefix "Dragón"
-python -m mtgforge.rnn.tune --trials 30           # búsqueda de hiperparámetros con Optuna
+uv run python -m mtgforge.rnn.train                      # -> models/rnn_names.pt
+uv run python -m mtgforge.rnn.generate -n 10 --prefix "Dragón"
+uv run python -m mtgforge.rnn.tune --trials 30           # búsqueda de hiperparámetros con Optuna
 ```
 
 El checkpoint guarda pesos, vocabulario e hiperparámetros juntos.
@@ -57,9 +62,9 @@ El checkpoint guarda pesos, vocabulario e hiperparámetros juntos.
 ### Cartas completas: GPT-2 en español
 
 ```bash
-python -m mtgforge.gpt2.train                     # -> models/gpt2_cards (~15 min en una RTX 3080 Ti)
-python -m mtgforge.gpt2.generate -n 5
-python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
+uv run python -m mtgforge.gpt2.train                     # -> models/gpt2_cards (~15 min en una RTX 3080 Ti)
+uv run python -m mtgforge.gpt2.generate -n 5
+uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
 ```
 
 ## Hoja de ruta

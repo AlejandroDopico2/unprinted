@@ -1,34 +1,38 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "mtgforge"
 version = "0.2.0"
 description = "Generador de cartas de Magic: The Gathering en español"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-    "requests>=2.31",
-    "torch>=2.2",
-    "tqdm>=4.66",
+    "accelerate>=1.10",
+    "requests>=2.32",
+    "torch>=2.8",
+    "tqdm>=4.67",
+    "transformers>=4.56",
 ]
 
-[project.optional-dependencies]
-gpt2 = ["transformers>=4.45", "accelerate>=0.34"]
-tune = ["optuna>=3.6"]
-dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7"]
+[dependency-groups]
+dev = ["pre-commit>=4.3", "pytest>=8.4", "ruff>=0.13"]
+tune = ["optuna>=4.5"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[build-system]
+requires = ["uv_build>=0.8.22,<0.9"]
+build-backend = "uv_build"
+
+# torch con CUDA 12.8 desde el índice de PyTorch (en PyPI solo hay la build por defecto).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
