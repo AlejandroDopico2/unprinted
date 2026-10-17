@@ -56,6 +56,11 @@ def normalize_rules_text(text: str | None) -> str:
     return _GLUED_ABILITIES.sub(".\n", normalize(text))
 
 
+def normalize_type_line(text: str | None) -> str:
+    # Algunas impresiones usan un guion en lugar de la raya: "Criatura - Elfo".
+    return re.sub(r"\s+-\s+", " — ", normalize(text))
+
+
 def replace_self_references(text: str, name: str) -> str:
     """Sustituye el nombre de la carta (y el nombre corto de legendarios) por "~"."""
     if not name:

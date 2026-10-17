@@ -74,7 +74,7 @@ def main():
         report_to="none",
         learning_rate=args.lr,
         weight_decay=0.01,
-        warmup_ratio=0.05,
+        warmup_steps=0.05,  # en transformers 5 un float < 1 es la proporción de pasos
         lr_scheduler_type="cosine",
         num_train_epochs=args.epochs,
         max_steps=args.max_steps,

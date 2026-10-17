@@ -67,6 +67,20 @@ uv run python -m mtgforge.gpt2.generate -n 5
 uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
 ```
 
+## Demo
+
+```bash
+uv run streamlit run app/streamlit_app.py
+```
+
+Permite elegir entre la RNN (solo nombres) y GPT-2 (cartas completas). Con GPT-2 se
+pueden fijar, todas opcionales: nombre (o inventarlo con la RNN), colores, valor de maná,
+tipo, subtipo y rareza. Primero se generan cartas libremente y se quedan las que cumplen
+las restricciones; si no salen suficientes, se construyen campo a campo insertando las
+restricciones (marcadas como *forzada*). Ver `mtgforge/gpt2/constrained.py`.
+
+Las rutas de los modelos se pueden cambiar con `MTGFORGE_RNN` y `MTGFORGE_GPT2`.
+
 ## Hoja de ruta
 
 - [x] Pipeline de datos desde los bulk data de Scryfall

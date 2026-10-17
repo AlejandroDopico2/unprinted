@@ -17,7 +17,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from mtgforge.data.format import normalize, normalize_rules_text
+from mtgforge.data.format import normalize, normalize_rules_text, normalize_type_line
 from mtgforge.data.scryfall import bulk_path, iter_cards
 from mtgforge.paths import PROCESSED_DIR
 
@@ -71,7 +71,7 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
         "name": normalize(card.get("printed_name") if printed else card["name"]),
         "mana_cost": card.get("mana_cost", ""),
         "cmc": card.get("cmc", 0.0),
-        "type_line": normalize(
+        "type_line": normalize_type_line(
             card.get("printed_type_line") if printed else card["type_line"]
         ),
         "text": normalize_rules_text(
