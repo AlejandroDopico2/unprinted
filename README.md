@@ -1,21 +1,78 @@
-# MTG Nameforge (RNN-based Magic card name generator)
+# MTG Nameforge
 
-This project is an experimental RNN-based name generator for Magic: The Gathering cards, currently trained on Spanish card names.
+Generador de cartas de Magic: The Gathering en español: desde nombres (RNN por
+caracteres) hasta cartas completas con coste, tipo, texto de reglas y fuerza/resistencia
+(transformer afinado).
 
-## 🚧 Status
-- Currently generates only **card names** in **Spanish**.
-- Work in progress — the code and model will be extended in the future to:
-  - Support multiple languages.
-  - Generate additional card components (e.g., mana cost, type, text).
-  - Potentially improve the model by using **Transformers** if the RNN proves insufficient for future needs.
+```
+Glissa, artesana de la naturaleza  {1}{G}{W}
+Criatura legendaria — Artífice humano  [rare]
+Cuando Glissa, artesana de la naturaleza entre, pon un contador +1/+1 sobre cada criatura que controlas.
+{T}: Agrega {G}{W}. Usa este maná solo para lanzar hechizos de artefacto o activar habilidades de artefactos.
+1/1
+```
 
+## Instalación
 
-## 🤖 Model
-The model is a character-level Recurrent Neural Network (RNN) that learns to predict the next character in a name, trained on a custom dataset of over 20,000 Magic: The Gathering cards, collected using the Scryfall API.
+```bash
+pip install -e ".[gpt2,tune,dev]"
+pre-commit install --hook-type pre-commit --hook-type commit-msg
+```
 
-## 📌 Goals
-- Explore creative name generation for MTG cards.
-- Build toward a multilingual, multi-attribute Magic card generator.
-- Improve model performance and versatility by experimenting with **Transformers**.
+## Datos
 
-Stay tuned for updates!
+Los datos salen de los [bulk data de Scryfall](https://scryfall.com/docs/api/bulk-data)
+(no se hace scraping carta a carta) y no se guardan en git.
+
+```bash
+python -m mtgforge.data.scryfall            # descarga oracle_cards + all_cards (~425 MB)
+python -m mtgforge.data.build --lang es     # -> data/processed/cards_es.jsonl
+```
+
+`build` se queda con una fila por carta única (`oracle_id`): la impresión en español
+más reciente que tenga nombre, tipo y texto traducidos. De momento solo incluye cartas
+de una cara. Cada fila guarda también la versión en inglés (Oracle) y los datos de la
+ilustración (`illustration_id`, `art_crop`, `artist`) para el futuro modelo de imagen.
+El split train/val/test (90/5/5) es determinista por `oracle_id`.
+
+Cada carta se serializa para los modelos así (ver `mtgforge/data/format.py`). Las
+autorreferencias al nombre de la carta se sustituyen por `~`:
+
+```
+<START> <NAME> Relámpago <COST> {R} <TYPE> Instantáneo <TEXT> El ~ hace 3 puntos de daño a cualquier objetivo. <RARITY> uncommon <END>
+```
+
+## Modelos
+
+### Nombres: RNN por caracteres
+
+```bash
+python -m mtgforge.rnn.train                      # -> models/rnn_names.pt
+python -m mtgforge.rnn.generate -n 10 --prefix "Dragón"
+python -m mtgforge.rnn.tune --trials 30           # búsqueda de hiperparámetros con Optuna
+```
+
+El checkpoint guarda pesos, vocabulario e hiperparámetros juntos.
+
+### Cartas completas: GPT-2 en español
+
+```bash
+python -m mtgforge.gpt2.train                     # -> models/gpt2_cards (~15 min en una RTX 3080 Ti)
+python -m mtgforge.gpt2.generate -n 5
+python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
+```
+
+## Hoja de ruta
+
+- [x] Pipeline de datos desde los bulk data de Scryfall
+- [ ] Fine-tuning con LoRA de un LLM pequeño moderno y generación condicionada por campos
+- [ ] Evaluación: novedad frente al train, validadores de reglas, rejection sampling
+- [ ] Dataset de ilustraciones (art crops + captions de un VLM) y LoRA de difusión
+- [ ] Render de la carta y demo en Hugging Face Spaces
+
+## Aviso
+
+Proyecto de fans sin ánimo de lucro, no afiliado a Wizards of the Coast. Los textos y las
+ilustraciones de Magic son propiedad de Wizards of the Coast y de sus artistas. Los datos
+se obtienen de Scryfall respetando su
+[política de uso de la API](https://scryfall.com/docs/api).

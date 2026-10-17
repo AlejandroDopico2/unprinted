@@ -1,5 +1,6 @@
-__pycache__
-*csv
+# Datos y modelos: se regeneran con los scripts (ver README)
+/data/
+/models/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
