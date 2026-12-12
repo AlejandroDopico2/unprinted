@@ -69,6 +69,25 @@ uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Abyssal Dragon 
 Modelo base: GPT-2 small (124M) de OpenAI. Junto a los pesos se guarda `mtgforge.json`
 con el idioma y el modelo base.
 
+### Publicación en Hugging Face Hub
+
+El modelo en inglés está publicado en
+[AlexDopico/mtgforge-gpt2-cards-en](https://huggingface.co/AlexDopico/mtgforge-gpt2-cards-en)
+(pesos en fp16, una versión por tag: `v1`, `v2`...).
+
+```bash
+uv run python -m mtgforge.hub --dry-run                  # evalúa y compara, sin subir
+uv run python -m mtgforge.hub                            # sube si mejora al publicado
+uv run python -m mtgforge.gpt2.train --publish-if-better # lo mismo, al terminar de entrenar
+```
+
+`mtgforge.hub` evalúa el modelo local en el split val y lo compara con el `mtgforge.json`
+del Hub. Solo publica si la val loss mejora al menos 0.002 y los dos modelos son
+comparables: mismo modelo base (tokenizador) y mismo split val, que se identifica con
+una huella del dataset (si se reconstruyen los datos cambia, y hace falta `--force`).
+Necesita un token de Hugging Face en `MTGFORGE_HF_TOKEN`, con permiso para crear repos y
+escribir en los creados por él.
+
 ## Demo
 
 ```bash

@@ -1,8 +1,6 @@
 """Fine-tuning de GPT-2 para generar cartas completas (inglés por defecto)."""
 
 import argparse
-import json
-from pathlib import Path
 
 import torch
 from transformers import (
@@ -15,12 +13,11 @@ from transformers import (
 
 from mtgforge.data.build import load_cards
 from mtgforge.data.format import SPECIAL_TOKENS, card_to_text
+from mtgforge.hub import write_local_meta
 from mtgforge.paths import MODELS_DIR
 
 # Modelo base por idioma: GPT-2 small (124M) en ambos casos.
 BASE_MODELS = {"en": "openai-community/gpt2", "es": "datificate/gpt2-small-spanish"}
-# Fichero junto a los pesos con el idioma del modelo, para que la demo lo sepa.
-META_FILE = "mtgforge.json"
 # Cartas tokenizadas: p99 ~125 tokens y máximo ~185 en inglés (~145 y ~240 en español).
 # Con 256 no se trunca ninguna.
 MAX_LEN = 256
@@ -60,6 +57,11 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument(
         "--max-steps", type=int, default=-1, help="Para pruebas rápidas"
+    )
+    parser.add_argument(
+        "--publish-if-better",
+        action="store_true",
+        help="Al terminar, sube el modelo al Hub si mejora al publicado (ver mtgforge.hub)",
     )
     args = parser.parse_args()
     args.base_model = args.base_model or BASE_MODELS[args.lang]
@@ -104,17 +106,12 @@ def main():
     trainer.train()
     trainer.save_model(args.out)
     tokenizer.save_pretrained(args.out)
-    write_meta(args.out, args.lang, args.base_model)
+    write_local_meta(args.out, args.lang, args.base_model)
 
+    if args.publish_if_better:
+        from mtgforge.hub import publish
 
-def write_meta(model_dir, lang, base_model):
-    meta = {"lang": lang, "base_model": base_model}
-    (Path(model_dir) / META_FILE).write_text(json.dumps(meta, indent=2) + "\n")
-
-
-def read_lang(model_dir, default="en") -> str:
-    path = Path(model_dir) / META_FILE
-    return json.loads(path.read_text())["lang"] if path.exists() else default
+        publish(args.out)
 
 
 if __name__ == "__main__":

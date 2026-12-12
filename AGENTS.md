@@ -46,6 +46,9 @@ Generador de cartas de Magic. Ver `README.md` para el detalle.
 - `src/mtgforge/gpt2/`: fine-tuning de GPT-2 small (`openai-community/gpt2` en inglés),
   generación y generación con restricciones.
 - Modelos en `models/`: `gpt2_cards_<lang>/` y `rnn_names_<lang>.pt`.
+- `src/mtgforge/hub.py`: publica el modelo en HF Hub (`AlexDopico/mtgforge-gpt2-cards-en`)
+  si mejora al publicado. Token en `MTGFORGE_HF_TOKEN` (en `~/.zshrc.local`). No publicar
+  con `--force` sin preguntar.
 - `app/streamlit_app.py`: demo.
 - `data/` y `models/` no están en git: se regeneran con los scripts.
 
