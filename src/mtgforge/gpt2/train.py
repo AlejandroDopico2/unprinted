@@ -1,6 +1,8 @@
-"""Fine-tuning de GPT-2 en español para generar cartas completas."""
+"""Fine-tuning de GPT-2 para generar cartas completas (inglés por defecto)."""
 
 import argparse
+import json
+from pathlib import Path
 
 import torch
 from transformers import (
@@ -15,8 +17,12 @@ from mtgforge.data.build import load_cards
 from mtgforge.data.format import SPECIAL_TOKENS, card_to_text
 from mtgforge.paths import MODELS_DIR
 
-BASE_MODEL = "datificate/gpt2-small-spanish"
-# p99 de las cartas tokenizadas es ~145 tokens y el máximo ~240: con 256 no se trunca ninguna.
+# Modelo base por idioma: GPT-2 small (124M) en ambos casos.
+BASE_MODELS = {"en": "openai-community/gpt2", "es": "datificate/gpt2-small-spanish"}
+# Fichero junto a los pesos con el idioma del modelo, para que la demo lo sepa.
+META_FILE = "mtgforge.json"
+# Cartas tokenizadas: p99 ~125 tokens y máximo ~185 en inglés (~145 y ~240 en español).
+# Con 256 no se trunca ninguna.
 MAX_LEN = 256
 
 
@@ -34,7 +40,7 @@ class CardDataset(torch.utils.data.Dataset):
         return {"input_ids": self.encodings[idx]}
 
 
-def load_tokenizer(name=BASE_MODEL):
+def load_tokenizer(name):
     tokenizer = AutoTokenizer.from_pretrained(name)
     tokenizer.add_special_tokens({"additional_special_tokens": SPECIAL_TOKENS})
     # GPT-2 no tiene token de padding. Reutilizamos <|endoftext|>: el collator lo
@@ -45,16 +51,19 @@ def load_tokenizer(name=BASE_MODEL):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lang", default="es")
-    parser.add_argument("--base-model", default=BASE_MODEL)
-    parser.add_argument("--out", default=str(MODELS_DIR / "gpt2_cards"))
-    parser.add_argument("--epochs", type=float, default=8)
+    parser.add_argument("--lang", default="en", choices=sorted(BASE_MODELS))
+    parser.add_argument("--base-model", help="Por defecto, el de BASE_MODELS[lang]")
+    parser.add_argument("--out", help="Por defecto, models/gpt2_cards_<lang>")
+    # La val loss se estanca hacia la época 6 (load_best_model_at_end se queda con la mejor).
+    parser.add_argument("--epochs", type=float, default=6)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument(
         "--max-steps", type=int, default=-1, help="Para pruebas rápidas"
     )
     args = parser.parse_args()
+    args.base_model = args.base_model or BASE_MODELS[args.lang]
+    args.out = args.out or str(MODELS_DIR / f"gpt2_cards_{args.lang}")
 
     tokenizer = load_tokenizer(args.base_model)
     model = AutoModelForCausalLM.from_pretrained(args.base_model)
@@ -95,6 +104,17 @@ def main():
     trainer.train()
     trainer.save_model(args.out)
     tokenizer.save_pretrained(args.out)
+    write_meta(args.out, args.lang, args.base_model)
+
+
+def write_meta(model_dir, lang, base_model):
+    meta = {"lang": lang, "base_model": base_model}
+    (Path(model_dir) / META_FILE).write_text(json.dumps(meta, indent=2) + "\n")
+
+
+def read_lang(model_dir, default="en") -> str:
+    path = Path(model_dir) / META_FILE
+    return json.loads(path.read_text())["lang"] if path.exists() else default
 
 
 if __name__ == "__main__":

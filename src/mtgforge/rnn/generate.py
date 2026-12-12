@@ -28,7 +28,7 @@ def generate_name(model, vocab, temperature=0.8, max_len=60, prefix=""):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default=str(MODELS_DIR / "rnn_names.pt"))
+    parser.add_argument("--model", default=str(MODELS_DIR / "rnn_names_en.pt"))
     parser.add_argument("-n", type=int, default=10)
     parser.add_argument("--temperature", type=float, default=0.8)
     parser.add_argument(

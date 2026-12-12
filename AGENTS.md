@@ -33,14 +33,19 @@ señala errores y revisa, pero no lo implementa salvo que se lo pida explícitam
 
 ## El proyecto
 
-Generador de cartas de Magic en español. Ver `README.md` para el detalle.
+Generador de cartas de Magic. Ver `README.md` para el detalle.
+
+- **Idioma**: las cartas se generan en inglés (texto Oracle). El español es *legacy*:
+  funciona, pero todo lo nuevo (validador, métricas, mejoras) se hace solo en inglés.
+  Lo que depende del idioma va en `src/mtgforge/lang.py`, nunca escrito a mano por el código.
 
 - `src/mtgforge/data/`: descarga de los bulk data de Scryfall (`scryfall.py`), dataset
   procesado (`build.py`, una fila por `oracle_id`, split determinista) y serialización
   con marcadores `<NAME> <COST> <TYPE> ... <END>` (`format.py`).
 - `src/mtgforge/rnn/`: RNN por caracteres para nombres.
-- `src/mtgforge/gpt2/`: fine-tuning de `datificate/gpt2-small-spanish`, generación y
-  generación con restricciones.
+- `src/mtgforge/gpt2/`: fine-tuning de GPT-2 small (`openai-community/gpt2` en inglés),
+  generación y generación con restricciones.
+- Modelos en `models/`: `gpt2_cards_<lang>/` y `rnn_names_<lang>.pt`.
 - `app/streamlit_app.py`: demo.
 - `data/` y `models/` no están en git: se regeneran con los scripts.
 

@@ -1,5 +1,7 @@
 """Generación de cartas con restricciones opcionales (nombre, colores, tipo, rareza...).
 
+Funciona en cualquier idioma de mtgforge.lang (el de las cartas que genera el modelo).
+
 GPT-2 genera de izquierda a derecha y los campos van en orden fijo (nombre, coste,
 tipo, texto, rareza), así que no basta con ponerle un prefijo. Se combinan dos
 estrategias:
@@ -17,18 +19,9 @@ import re
 from dataclasses import dataclass
 
 from mtgforge.data.format import END, FIELDS, START, text_to_card
+from mtgforge.lang import DEFAULT_LANG, get_language
 
 COLOR_ORDER = "WUBRG"
-CARD_TYPES = [
-    "Criatura",
-    "Instantáneo",
-    "Conjuro",
-    "Encantamiento",
-    "Artefacto",
-    "Tierra",
-    "Planeswalker",
-    "Batalla",
-]
 RARITIES = ["common", "uncommon", "rare", "mythic"]
 
 _SYMBOL = re.compile(r"\{([^}]+)\}")
@@ -52,9 +45,14 @@ def mana_value(cost: str) -> int:
     return total
 
 
-def land_colors(text: str) -> set[str]:
-    """Colores del maná que produce una tierra ("{T}: Agrega {R} o {G}.")."""
-    clauses = re.findall(r"[Aa]grega([^.]*)", text)
+def card_types(lang: str = DEFAULT_LANG) -> list[str]:
+    """Tipos de carta en el idioma `lang`, para elegir en la demo."""
+    return list(get_language(lang).card_types.values())
+
+
+def land_colors(text: str, lang: str = DEFAULT_LANG) -> set[str]:
+    """Colores del maná que produce una tierra ("{T}: Add {R} or {G}.")."""
+    clauses = get_language(lang).add_mana.findall(text)
     return {c for clause in clauses for c in cost_colors(clause)}
 
 
@@ -63,8 +61,9 @@ def split_type_line(type_line: str) -> tuple[str, str]:
     return main.strip(), sub.strip()
 
 
-def is_land(type_line: str) -> bool:
-    return "tierra" in split_type_line(type_line.casefold())[0]
+def is_land(type_line: str, lang: str = DEFAULT_LANG) -> bool:
+    land = get_language(lang).card_type("Land").casefold()
+    return land in split_type_line(type_line.casefold())[0]
 
 
 @dataclass
@@ -76,13 +75,18 @@ class CardConstraints:
     card_type: str = ""
     subtype: str = ""
     rarity: str = ""
+    # Idioma de las cartas: el de card_type, subtype y el texto generado.
+    lang: str = DEFAULT_LANG
 
     def __post_init__(self):
         if self.subtype and not self.card_type:
-            self.card_type = "Criatura"
+            self.card_type = get_language(self.lang).card_type("Creature")
 
     def is_empty(self) -> bool:
-        return self == CardConstraints()
+        return self == CardConstraints(lang=self.lang)
+
+    def wants_land(self) -> bool:
+        return is_land(self.card_type, self.lang)
 
     def type_ok(self, type_line: str) -> bool:
         main, sub = split_type_line(type_line.casefold())
@@ -96,10 +100,11 @@ class CardConstraints:
     def matches(self, card: dict) -> bool:
         if not card.get("name") or not card.get("type_line"):
             return False
-        if is_land(card["type_line"]):
+        if is_land(card["type_line"], self.lang):
             # Las tierras no tienen coste: su color es el del maná que producen.
             colors_ok = (
-                self.colors is None or land_colors(card.get("text", "")) == self.colors
+                self.colors is None
+                or land_colors(card.get("text", ""), self.lang) == self.colors
             )
             cost_ok = colors_ok and self.mana_value in (None, 0)
         else:
@@ -180,11 +185,7 @@ class ConstrainedGenerator:
         if constraints.name:
             # Se cierra el campo con el marcador siguiente para que el modelo no
             # alargue el nombre. Las tierras no tienen coste: pasan directamente al tipo.
-            next_field = (
-                "type_line"
-                if constraints.card_type.casefold() == "tierra"
-                else "mana_cost"
-            )
+            next_field = "type_line" if constraints.wants_land() else "mana_cost"
             prefix += f" {FIELDS['name']} {constraints.name} {FIELDS[next_field]}"
         accepted: dict[str, GeneratedCard] = {}
         for _ in range(max_rounds):
@@ -208,7 +209,7 @@ class ConstrainedGenerator:
             name, _ = self._sample(text, 1, temperature, all_markers)[0]
             text += f" {name}"
 
-        if constraints.card_type.casefold() != "tierra":
+        if not constraints.wants_land():
             text += f" {FIELDS['mana_cost']}"
             options = [
                 c for c, _ in self._sample(text, candidates, temperature, all_markers)

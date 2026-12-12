@@ -30,6 +30,28 @@ def test_normalize_keeps_rules_punctuation():
     assert text == 'Criatura — Elfo\nVuela (Esta criatura "vuela"). -3: Roba.'
 
 
+def test_normalize_rules_text_glue_fix_is_optional():
+    assert normalize_rules_text("Ph.D. from MIT", fix_glued=False) == "Ph.D. from MIT"
+
+
+def test_english_card_roundtrip():
+    card = {
+        "name": "Ral, Crackling Wit",
+        "mana_cost": "{2}{U}{R}",
+        "type_line": "Legendary Planeswalker — Ral",
+        "loyalty": "4",
+        "text": "Whenever you cast a noncreature spell, put a loyalty counter on Ral.",
+        "rarity": "mythic",
+    }
+    text = card_to_text(card)
+    assert "<LOYALTY> 4 <TEXT>" in text
+    assert "loyalty counter on ~." in text
+    parsed = text_to_card(text)
+    assert parsed["type_line"] == card["type_line"]
+    assert parsed["loyalty"] == "4"
+    assert parsed["text"] == card["text"]
+
+
 def test_normalize_rules_text_splits_glued_abilities():
     assert (
         normalize_rules_text("Encantar criatura.La criatura")

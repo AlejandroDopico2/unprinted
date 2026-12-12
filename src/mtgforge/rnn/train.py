@@ -25,13 +25,16 @@ class HParams:
 
 @dataclass
 class TrainConfig:
-    lang: str = "es"
+    lang: str = "en"
     batch_size: int = 128
     epochs: int = 50
     lr: float = 1e-3
     min_lr: float = 1e-5
     patience: int = 6
-    out: str = str(MODELS_DIR / "rnn_names.pt")
+    out: str = ""  # por defecto, models/rnn_names_<lang>.pt
+
+    def __post_init__(self):
+        self.out = self.out or str(MODELS_DIR / f"rnn_names_{self.lang}.pt")
 
 
 class NameDataset(Dataset):

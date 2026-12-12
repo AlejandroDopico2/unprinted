@@ -1,16 +1,12 @@
 # MTG Nameforge
 
-Generador de cartas de Magic: The Gathering en español: desde nombres (RNN por
-caracteres) hasta cartas completas con coste, tipo, texto de reglas y fuerza/resistencia
-(transformer afinado).
+Generador de cartas de Magic: The Gathering: desde nombres (RNN por caracteres) hasta
+cartas completas con coste, tipo, texto de reglas y fuerza/resistencia (transformer
+afinado).
 
-```
-Glissa, artesana de la naturaleza  {1}{G}{W}
-Criatura legendaria — Artífice humano  [rare]
-Cuando Glissa, artesana de la naturaleza entre, pon un contador +1/+1 sobre cada criatura que controlas.
-{T}: Agrega {G}{W}. Usa este maná solo para lanzar hechizos de artefacto o activar habilidades de artefactos.
-1/1
-```
+Las cartas se generan **en inglés**, a partir del texto Oracle: es la redacción canónica
+y actualizada, hay un 35 % más de cartas que en español y los modelos base son mejores.
+El modelo en español se mantiene como *legacy* (ver [Idiomas](#idiomas)).
 
 ## Instalación
 
@@ -31,20 +27,23 @@ Los datos salen de los [bulk data de Scryfall](https://scryfall.com/docs/api/bul
 
 ```bash
 uv run python -m mtgforge.data.scryfall            # descarga oracle_cards + all_cards (~425 MB)
-uv run python -m mtgforge.data.build --lang es     # -> data/processed/cards_es.jsonl
+uv run python -m mtgforge.data.build               # -> data/processed/cards_en.jsonl (31.5k cartas)
+uv run python -m mtgforge.data.build --lang es     # -> data/processed/cards_es.jsonl (23.4k cartas)
 ```
 
-`build` se queda con una fila por carta única (`oracle_id`): la impresión en español
-más reciente que tenga nombre, tipo y texto traducidos. De momento solo incluye cartas
-de una cara. Cada fila guarda también la versión en inglés (Oracle) y los datos de la
-ilustración (`illustration_id`, `art_crop`, `artist`) para el futuro modelo de imagen.
-El split train/val/test (90/5/5) es determinista por `oracle_id`.
+`build` se queda con una fila por carta única (`oracle_id`): la impresión más reciente
+en ese idioma (en español, que tenga nombre, tipo y texto traducidos). De momento solo
+incluye cartas de una cara. Cada fila guarda también la versión en inglés (Oracle) y los
+datos de la ilustración (`illustration_id`, `art_crop`, `artist`) para el futuro modelo
+de imagen. La rareza es la de la primera impresión (las reimpresiones de The List o
+Secret Lair la cambian). El split train/val/test (90/5/5) es determinista por `oracle_id`.
 
 Cada carta se serializa para los modelos así (ver `mtgforge/data/format.py`). Las
-autorreferencias al nombre de la carta se sustituyen por `~`:
+autorreferencias al nombre de la carta (o al nombre corto de las legendarias) se
+sustituyen por `~`:
 
 ```
-<START> <NAME> Relámpago <COST> {R} <TYPE> Instantáneo <TEXT> El ~ hace 3 puntos de daño a cualquier objetivo. <RARITY> uncommon <END>
+<START> <NAME> Lightning Bolt <COST> {R} <TYPE> Instant <TEXT> ~ deals 3 damage to any target. <RARITY> common <END>
 ```
 
 ## Modelos
@@ -52,20 +51,23 @@ autorreferencias al nombre de la carta se sustituyen por `~`:
 ### Nombres: RNN por caracteres
 
 ```bash
-uv run python -m mtgforge.rnn.train                      # -> models/rnn_names.pt
-uv run python -m mtgforge.rnn.generate -n 10 --prefix "Dragón"
+uv run python -m mtgforge.rnn.train                      # -> models/rnn_names_en.pt
+uv run python -m mtgforge.rnn.generate -n 10 --prefix "Dragon"
 uv run python -m mtgforge.rnn.tune --trials 30           # búsqueda de hiperparámetros con Optuna
 ```
 
 El checkpoint guarda pesos, vocabulario e hiperparámetros juntos.
 
-### Cartas completas: GPT-2 en español
+### Cartas completas: GPT-2 afinado
 
 ```bash
-uv run python -m mtgforge.gpt2.train                     # -> models/gpt2_cards (~15 min en una RTX 3080 Ti)
+uv run python -m mtgforge.gpt2.train                     # -> models/gpt2_cards_en (~10 min en una RTX 3080 Ti)
 uv run python -m mtgforge.gpt2.generate -n 5
-uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
+uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Abyssal Dragon <COST> {4}{B}{R}"
 ```
+
+Modelo base: GPT-2 small (124M) de OpenAI. Junto a los pesos se guarda `mtgforge.json`
+con el idioma y el modelo base.
 
 ## Demo
 
@@ -73,17 +75,31 @@ uv run python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abi
 uv run streamlit run app/streamlit_app.py
 ```
 
-Permite elegir entre la RNN (solo nombres) y GPT-2 (cartas completas). Con GPT-2 se
-pueden fijar, todas opcionales: nombre (o inventarlo con la RNN), colores, valor de maná,
-tipo, subtipo y rareza. Primero se generan cartas libremente y se quedan las que cumplen
-las restricciones; si no salen suficientes, se construyen campo a campo insertando las
-restricciones (marcadas como *forzada*). Ver `mtgforge/gpt2/constrained.py`.
+La interfaz está en inglés. Permite elegir el idioma de las cartas y el modelo: la RNN
+(solo nombres) o GPT-2 (cartas completas). Con GPT-2 se pueden fijar, todas opcionales:
+nombre (o inventarlo con la RNN), colores, valor de maná, tipo, subtipo y rareza. Primero
+se generan cartas libremente y se quedan las que cumplen las restricciones; si no salen
+suficientes, se construyen campo a campo insertando las restricciones (marcadas como
+*forced*). Ver `mtgforge/gpt2/constrained.py`.
 
-Las rutas de los modelos se pueden cambiar con `MTGFORGE_RNN` y `MTGFORGE_GPT2`.
+Busca los modelos en `models/` (`rnn_names_<lang>.pt` y `gpt2_cards_<lang>`); la carpeta
+se puede cambiar con `MTGFORGE_MODELS_DIR`.
+
+## Idiomas
+
+El inglés es el idioma principal: todo lo nuevo (validador, métricas, mejoras de los
+modelos) se hace solo en inglés. El español queda como *legacy*: los modelos se entrenan
+con `--lang es` y se pueden usar en la demo, pero no reciben mejoras. Lo que depende del
+idioma (tipos de carta, verbo de las habilidades de maná) está en `mtgforge/lang.py`.
+
+La idea para recuperar el español es aprovechar que el dataset en español es también un
+corpus paralelo: ~23k cartas con su texto Oracle en inglés al lado, con la terminología
+oficial, para traducir las cartas generadas o entrenar un modelo bilingüe.
 
 ## Hoja de ruta
 
 - [x] Pipeline de datos desde los bulk data de Scryfall
+- [x] Inglés como idioma principal (español como *legacy*)
 - [ ] Fine-tuning con LoRA de un LLM pequeño moderno y generación condicionada por campos
 - [ ] Evaluación: novedad frente al train, validadores de reglas, rejection sampling
 - [ ] Dataset de ilustraciones (art crops + captions de un VLM) y LoRA de difusión

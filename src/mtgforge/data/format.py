@@ -49,11 +49,13 @@ def normalize(text: str | None) -> str:
 
 # Algunas impresiones en español vienen con las habilidades pegadas
 # ("Encantar criatura.La criatura encantada..."): falta el salto de línea.
+# El texto Oracle en inglés no tiene ese problema.
 _GLUED_ABILITIES = re.compile(r"(?<=[a-záéíóúñ)])\.(?=[A-ZÁÉÍÓÚÑ¿¡{])")
 
 
-def normalize_rules_text(text: str | None) -> str:
-    return _GLUED_ABILITIES.sub(".\n", normalize(text))
+def normalize_rules_text(text: str | None, fix_glued: bool = True) -> str:
+    text = normalize(text)
+    return _GLUED_ABILITIES.sub(".\n", text) if fix_glued else text
 
 
 def normalize_type_line(text: str | None) -> str:
@@ -61,16 +63,24 @@ def normalize_type_line(text: str | None) -> str:
     return re.sub(r"\s+-\s+", " — ", normalize(text))
 
 
+def short_name(name: str) -> str:
+    """Cómo se nombra a sí misma una carta en su texto.
+
+    Las legendarias con coma usan solo la primera parte: "Geralf, Visionary Stitcher"
+    se refiere a sí mismo como "Geralf". El resto, con el nombre completo.
+    """
+    short = name.split(",")[0].strip()
+    return short if "," in name and len(short) > 2 else name
+
+
 def replace_self_references(text: str, name: str) -> str:
     """Sustituye el nombre de la carta (y el nombre corto de legendarios) por "~"."""
     if not name:
         return text
     text = text.replace(name, SELF_REF)
-    # "Geralf, suturador visionario" se refiere a sí mismo como "Geralf".
-    if "," in name:
-        short = name.split(",")[0].strip()
-        if len(short) > 2:
-            text = re.sub(rf"(?<!\w){re.escape(short)}(?!\w)", SELF_REF, text)
+    short = short_name(name)
+    if short != name:
+        text = re.sub(rf"(?<!\w){re.escape(short)}(?!\w)", SELF_REF, text)
     return text
 
 
@@ -119,5 +129,5 @@ def text_to_card(text: str) -> dict[str, str]:
         elif key and piece.strip():
             card[key] = piece.strip()
     if "text" in card and card.get("name"):
-        card["text"] = card["text"].replace(SELF_REF, card["name"])
+        card["text"] = card["text"].replace(SELF_REF, short_name(card["name"]))
     return card

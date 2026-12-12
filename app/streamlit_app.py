@@ -1,4 +1,4 @@
-"""Demo de MTG Nameforge.
+"""Demo de MTG Nameforge (interfaz en inglés; cartas en inglés o en español).
 
 uv run streamlit run app/streamlit_app.py
 """
@@ -12,28 +12,40 @@ import streamlit as st
 import torch
 
 from mtgforge.gpt2.constrained import (
-    CARD_TYPES,
     CardConstraints,
     ConstrainedGenerator,
+    card_types,
     cost_colors,
     is_land,
     land_colors,
 )
+from mtgforge.lang import LANGUAGES
 from mtgforge.paths import MODELS_DIR
 from mtgforge.rnn.generate import generate_name
 from mtgforge.rnn.model import load_checkpoint
 
-RNN_PATH = Path(os.environ.get("MTGFORGE_RNN", MODELS_DIR / "rnn_names.pt"))
-GPT2_PATH = Path(os.environ.get("MTGFORGE_GPT2", MODELS_DIR / "gpt2_cards"))
+# Modelos por idioma: models/rnn_names_<lang>.pt y models/gpt2_cards_<lang>.
+MODELS = Path(os.environ.get("MTGFORGE_MODELS_DIR", MODELS_DIR))
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+# El inglés es el idioma principal; el español es el modelo antiguo, sin mejoras nuevas.
+LANG_LABELS = {"en": "English", "es": "Español (legacy)"}
 
-COLORS = {"W": "Blanco", "U": "Azul", "B": "Negro", "R": "Rojo", "G": "Verde"}
+
+def rnn_path(lang: str) -> Path:
+    return MODELS / f"rnn_names_{lang}.pt"
+
+
+def gpt2_path(lang: str) -> Path:
+    return MODELS / f"gpt2_cards_{lang}"
+
+
+COLORS = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green"}
 RARITY_LABELS = {
-    "": "Cualquiera",
-    "common": "Común",
-    "uncommon": "Infrecuente",
-    "rare": "Rara",
-    "mythic": "Mítica",
+    "": "Any",
+    "common": "Common",
+    "uncommon": "Uncommon",
+    "rare": "Rare",
+    "mythic": "Mythic",
 }
 FRAMES = {
     "W": ("#f8f3e3", "#e9dfc0"),
@@ -56,17 +68,18 @@ RARITY_COLORS = {
 # --- Modelos -------------------------------------------------------------------
 
 
-@st.cache_resource(show_spinner="Cargando la RNN...")
-def load_rnn():
-    return load_checkpoint(RNN_PATH, DEVICE)
+@st.cache_resource(show_spinner="Loading the RNN...")
+def load_rnn(lang: str):
+    return load_checkpoint(rnn_path(lang), DEVICE)
 
 
-@st.cache_resource(show_spinner="Cargando GPT-2...")
-def load_gpt2():
+@st.cache_resource(show_spinner="Loading GPT-2...")
+def load_gpt2(lang: str):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(GPT2_PATH)
-    model = AutoModelForCausalLM.from_pretrained(GPT2_PATH).to(DEVICE).eval()
+    path = gpt2_path(lang)
+    tokenizer = AutoTokenizer.from_pretrained(path)
+    model = AutoModelForCausalLM.from_pretrained(path).to(DEVICE).eval()
     # En CPU se generan menos cartas libres antes de pasar al modo forzado.
     if DEVICE == "cuda":
         return ConstrainedGenerator(model, tokenizer, batch_size=64, max_rounds=8)
@@ -91,9 +104,9 @@ def mana_html(text: str) -> str:
     return _SYMBOL.sub(symbol, html.escape(text))
 
 
-def frame_colors(card: dict) -> tuple[str, str]:
-    if is_land(card.get("type_line", "")):
-        colors = land_colors(card.get("text", ""))
+def frame_colors(card: dict, lang: str) -> tuple[str, str]:
+    if is_land(card.get("type_line", ""), lang):
+        colors = land_colors(card.get("text", ""), lang)
     else:
         colors = cost_colors(card.get("mana_cost", ""))
     if len(colors) > 1:
@@ -103,21 +116,21 @@ def frame_colors(card: dict) -> tuple[str, str]:
     return FRAMES["colorless"]
 
 
-def card_html(card: dict, forced: bool) -> str:
-    light, dark = frame_colors(card)
+def card_html(card: dict, forced: bool, lang: str) -> str:
+    light, dark = frame_colors(card, lang)
     text = "".join(
         f"<p>{mana_html(line)}</p>" for line in card.get("text", "").split("\n") if line
     )
     stats = card.get("pt") or card.get("loyalty") or card.get("defense")
     rarity = card.get("rarity", "")
-    badge = "forzada" if forced else "libre"
+    badge = "forced" if forced else "free"
     return f"""
 <div class="mtg-card" style="--light:{light};--dark:{dark}">
   <div class="bar title">
     <span class="name">{html.escape(card.get("name", "?"))}</span>
     <span class="cost">{mana_html(card.get("mana_cost", ""))}</span>
   </div>
-  <div class="art"><span>Ilustración<br>próximamente</span></div>
+  <div class="art"><span>Art<br>coming soon</span></div>
   <div class="bar type">
     <span>{html.escape(card.get("type_line", ""))}</span>
     <span class="rarity" title="{RARITY_LABELS.get(rarity, rarity)}"
@@ -125,7 +138,7 @@ def card_html(card: dict, forced: bool) -> str:
   </div>
   <div class="textbox">{text or "<p></p>"}</div>
   <div class="footer">
-    <span class="badge" title="Cómo se ha generado">{badge}</span>
+    <span class="badge" title="How it was generated">{badge}</span>
     {f'<span class="pt">{html.escape(stats)}</span>' if stats else ""}
   </div>
 </div>"""
@@ -182,19 +195,20 @@ CSS = """
 
 def missing_model(path: Path, command: str):
     st.error(
-        f"No encuentro el modelo en `{path}`. Entrénalo con:\n\n"
+        f"No model found at `{path}`. Train it with:\n\n"
         f"```bash\nuv run python -m {command}\n```"
     )
 
 
-def rnn_page(n: int, temperature: float):
-    st.subheader("Nombres de cartas · RNN por caracteres")
-    if not RNN_PATH.exists():
-        return missing_model(RNN_PATH, "mtgforge.rnn.train")
+def rnn_page(lang: str, n: int, temperature: float):
+    st.subheader("Card names · character-level RNN")
+    path = rnn_path(lang)
+    if not path.exists():
+        return missing_model(path, f"mtgforge.rnn.train --lang {lang}")
 
-    prefix = st.text_input("Empieza por (opcional)", placeholder="Dragón")
-    if st.button("Generar nombres", type="primary"):
-        model, vocab = load_rnn()
+    prefix = st.text_input("Starts with (optional)", placeholder="Dragon")
+    if st.button("Generate names", type="primary"):
+        model, vocab = load_rnn(lang)
         try:
             names = [
                 generate_name(model, vocab, temperature, prefix=prefix)
@@ -209,36 +223,39 @@ def rnn_page(n: int, temperature: float):
         st.markdown(f"- **{html.escape(name)}**")
 
 
-def constraints_form() -> CardConstraints:
-    with st.expander("Restricciones (todas opcionales)", expanded=True):
+def constraints_form(lang: str) -> CardConstraints:
+    creature = LANGUAGES[lang].card_type("Creature")
+    with st.expander("Constraints (all optional)", expanded=True):
         col1, col2 = st.columns(2)
         with col1:
-            name = st.text_input("Nombre", placeholder="Dejar vacío para inventarlo")
+            name = st.text_input("Name", placeholder="Leave empty to invent one")
             use_rnn = st.checkbox(
-                "Inventar el nombre con la RNN",
-                disabled=bool(name) or not RNN_PATH.exists(),
-                help="Una carta distinta por nombre generado.",
+                "Invent the name with the RNN",
+                disabled=bool(name) or not rnn_path(lang).exists(),
+                help="One card per generated name.",
             )
             card_type = st.selectbox(
-                "Tipo", ["", *CARD_TYPES], format_func=lambda t: t or "Cualquiera"
+                "Type", ["", *card_types(lang)], format_func=lambda t: t or "Any"
             )
             subtype = st.text_input(
-                "Subtipo",
-                placeholder="Dragón, Elfo, Aura, Equipo...",
-                help="Si no eliges tipo, se asume Criatura.",
+                "Subtype",
+                placeholder="Dragon, Elf, Aura, Equipment..."
+                if lang == "en"
+                else "Dragón, Elfo, Aura, Equipo...",
+                help=f"If no type is chosen, {creature} is assumed.",
             )
         with col2:
             colors = st.multiselect(
-                "Colores",
+                "Colors",
                 list(COLORS),
                 format_func=lambda c: f"{COLORS[c]} ({c})",
-                placeholder="Cualquiera",
+                placeholder="Any",
             )
-            colorless = st.checkbox("Incolora", disabled=bool(colors))
-            fix_mv = st.checkbox("Fijar valor de maná")
-            mv = st.slider("Valor de maná", 0, 12, 3, disabled=not fix_mv)
+            colorless = st.checkbox("Colorless", disabled=bool(colors))
+            fix_mv = st.checkbox("Fix mana value")
+            mv = st.slider("Mana value", 0, 12, 3, disabled=not fix_mv)
             rarity = st.selectbox(
-                "Rareza", list(RARITY_LABELS), format_func=RARITY_LABELS.get
+                "Rarity", list(RARITY_LABELS), format_func=RARITY_LABELS.get
             )
 
     constraints = CardConstraints(
@@ -248,22 +265,24 @@ def constraints_form() -> CardConstraints:
         card_type=card_type,
         subtype=subtype.strip(),
         rarity=rarity,
+        lang=lang,
     )
     st.session_state.use_rnn_names = use_rnn and not name
     return constraints
 
 
-def gpt2_page(n: int, temperature: float):
-    st.subheader("Cartas completas · GPT-2 en español")
-    if not GPT2_PATH.exists():
-        return missing_model(GPT2_PATH, "mtgforge.gpt2.train")
+def gpt2_page(lang: str, n: int, temperature: float):
+    st.subheader("Full cards · fine-tuned GPT-2")
+    path = gpt2_path(lang)
+    if not path.exists():
+        return missing_model(path, f"mtgforge.gpt2.train --lang {lang}")
 
-    constraints = constraints_form()
-    if st.button("Generar cartas", type="primary"):
-        generator = load_gpt2()
-        with st.spinner("Generando..."):
+    constraints = constraints_form(lang)
+    if st.button("Generate cards", type="primary"):
+        generator = load_gpt2(lang)
+        with st.spinner("Generating..."):
             if st.session_state.use_rnn_names:
-                model, vocab = load_rnn()
+                model, vocab = load_rnn(lang)
                 cards = []
                 for _ in range(n):
                     constraints.name = generate_name(model, vocab, temperature)
@@ -272,20 +291,22 @@ def gpt2_page(n: int, temperature: float):
                     )
             else:
                 cards = generator.generate(constraints, n=n, temperature=temperature)
-        st.session_state.gpt2_cards = cards
+        st.session_state.gpt2_cards = (lang, cards)
 
-    cards = st.session_state.get("gpt2_cards", [])
+    card_lang, cards = st.session_state.get("gpt2_cards", (lang, []))
+    if card_lang != lang:
+        return
     if any(c.forced for c in cards):
         st.caption(
-            "Las cartas marcadas como **forzada** no salieron filtrando cartas generadas "
-            "libremente: se han construido campo a campo insertando tus restricciones, "
-            "así que pueden ser menos coherentes (el nombre se genera antes que el tipo)."
+            "Cards marked **forced** did not come from filtering freely generated "
+            "cards: they were built field by field inserting your constraints, so they "
+            "can be less coherent (the name is generated before the type)."
         )
     cols = st.columns(3)
     for i, gen in enumerate(cards):
         with cols[i % 3]:
-            st.markdown(card_html(gen.card, gen.forced), unsafe_allow_html=True)
-            with st.expander("Secuencia generada"):
+            st.markdown(card_html(gen.card, gen.forced, lang), unsafe_allow_html=True)
+            with st.expander("Generated sequence"):
                 st.code(gen.raw, language=None, wrap_lines=True)
 
 
@@ -293,30 +314,32 @@ def main():
     st.set_page_config(page_title="MTG Nameforge", page_icon="🃏", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
     st.title("🃏 MTG Nameforge")
-    st.caption("Generador de cartas de Magic: The Gathering en español")
+    st.caption("Magic: The Gathering card generator")
 
     with st.sidebar:
-        mode = st.radio("Modelo", ["GPT-2 · carta completa", "RNN · solo nombres"])
-        n = st.slider("Cuántas", 1, 9, 3 if mode.startswith("GPT") else 10)
+        lang = st.radio("Card language", list(LANG_LABELS), format_func=LANG_LABELS.get)
+        mode = st.radio("Model", ["GPT-2 · full card", "RNN · names only"])
+        n = st.slider("How many", 1, 9, 3 if mode.startswith("GPT") else 10)
         temperature = st.slider(
-            "Temperatura",
+            "Temperature",
             0.1,
             1.5,
             0.8,
             0.05,
-            help="Más baja: más conservador y parecido a cartas reales. Más alta: más creativo y más errores.",
+            help="Lower: more conservative and closer to real cards. "
+            "Higher: more creative and more mistakes.",
         )
         st.divider()
-        st.caption(f"Dispositivo: `{DEVICE}`")
+        st.caption(f"Device: `{DEVICE}`")
         st.caption(
-            "Proyecto de fans, no afiliado a Wizards of the Coast. "
-            "Datos y símbolos de maná: Scryfall."
+            "Fan project, not affiliated with Wizards of the Coast. "
+            "Card data and mana symbols: Scryfall."
         )
 
     if mode.startswith("GPT"):
-        gpt2_page(n, temperature)
+        gpt2_page(lang, n, temperature)
     else:
-        rnn_page(n, temperature)
+        rnn_page(lang, n, temperature)
 
 
 main()

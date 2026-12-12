@@ -46,7 +46,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--model", default=str(MODELS_DIR / "gpt2_cards"))
+    parser.add_argument("--model", default=str(MODELS_DIR / "gpt2_cards_en"))
     parser.add_argument("--prompt", default=START)
     parser.add_argument("-n", type=int, default=5)
     parser.add_argument("--temperature", type=float, default=0.8)

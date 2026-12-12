@@ -4,6 +4,8 @@
   tenga nombre, tipo y texto traducidos (las más recientes usan la redacción moderna).
 - Solo cartas de una cara por ahora: las de dos caras vienen con los textos de ambas
   caras mezclados en los datos en español.
+- La rareza es la de la primera impresión (en cualquier idioma): las reimpresiones
+  recientes (The List, Secret Lair...) suelen cambiarla. Lightning Bolt es común, no rara.
 - Split train/val/test determinista por oracle_id, estable entre reconstrucciones.
 
 Salida: data/processed/cards_<lang>.jsonl y names_<lang>.txt
@@ -35,6 +37,7 @@ EXCLUDED_LAYOUTS = {
 EXCLUDED_SET_TYPES = {"token", "memorabilia", "funny", "minigame", "alchemy"}
 
 SPLITS = (("train", 0.90), ("val", 0.95), ("test", 1.0))
+RARITIES = {"common", "uncommon", "rare", "mythic"}
 
 
 def split_for(oracle_id: str) -> str:
@@ -60,7 +63,19 @@ def is_complete(card: dict, lang: str) -> bool:
     return bool(card.get("printed_name") and card.get("printed_type_line") and has_text)
 
 
-def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
+def counts_for_rarity(card: dict) -> bool:
+    """Impresiones que cuentan para la rareza original: en papel, sin promos."""
+    return (
+        bool(card.get("oracle_id"))
+        and card.get("rarity") in RARITIES
+        and card.get("set_type") not in EXCLUDED_SET_TYPES | {"promo"}
+        and not card.get("digital")
+    )
+
+
+def to_record(
+    card: dict, oracle: dict | None, lang: str, rarity: str | None = None
+) -> dict:
     printed = lang != "en"
     oracle = oracle or card
     art = card.get("image_uris", {})
@@ -75,7 +90,8 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
             card.get("printed_type_line") if printed else card["type_line"]
         ),
         "text": normalize_rules_text(
-            card.get("printed_text") if printed else card.get("oracle_text")
+            card.get("printed_text") if printed else card.get("oracle_text"),
+            fix_glued=printed,
         ),
         "power": card.get("power", ""),
         "toughness": card.get("toughness", ""),
@@ -84,7 +100,8 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
         "colors": card.get("colors", []),
         "color_identity": card.get("color_identity", []),
         "keywords": oracle.get("keywords", []),
-        "rarity": card.get("rarity", ""),
+        "rarity": rarity or card.get("rarity", ""),
+        "printing_rarity": card.get("rarity", ""),
         "flavor_text": normalize(card.get("flavor_text")),
         "layout": card["layout"],
         "set": card["set"],
@@ -92,7 +109,9 @@ def to_record(card: dict, oracle: dict | None, lang: str) -> dict:
         # Versión en inglés (Oracle), útil para modelos bilingües y para los prompts de imagen.
         "name_en": oracle["name"],
         "type_line_en": oracle.get("type_line", ""),
-        "oracle_text_en": normalize_rules_text(oracle.get("oracle_text")),
+        "oracle_text_en": normalize_rules_text(
+            oracle.get("oracle_text"), fix_glued=False
+        ),
         # Ilustración, para el dataset de imágenes.
         "illustration_id": card.get("illustration_id"),
         "artist": card.get("artist"),
@@ -109,9 +128,15 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
 
     best: dict[str, dict] = {}
     seen_oracle: set[str] = set()
+    # oracle_id -> (fecha, rareza) de la primera impresión.
+    first: dict[str, tuple[str, str]] = {}
     for card in tqdm(
         iter_cards(bulk_path("all_cards")), desc=f"all_cards ({lang})", unit=" cartas"
     ):
+        if counts_for_rarity(card):
+            oid, date = card["oracle_id"], card["released_at"]
+            if oid not in first or date < first[oid][0]:
+                first[oid] = (date, card["rarity"])
         if not is_candidate(card, lang):
             continue
         seen_oracle.add(card["oracle_id"])
@@ -122,7 +147,10 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
             best[card["oracle_id"]] = card
 
     records = sorted(
-        (to_record(c, oracle.get(oid), lang) for oid, c in best.items()),
+        (
+            to_record(c, oracle.get(oid), lang, first.get(oid, ("", None))[1])
+            for oid, c in best.items()
+        ),
         key=lambda r: r["oracle_id"],
     )
 
@@ -140,12 +168,13 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
         f"Cartas únicas en '{lang}': {len(seen_oracle)}; con datos completos: {len(records)}"
     )
     print("Splits:", dict(Counter(r["split"] for r in records)))
+    print("Rarezas:", dict(Counter(r["rarity"] for r in records)))
     print(f"Guardado en {cards_path} y {names_path}")
     return records
 
 
 def load_cards(
-    lang: str = "es", split: str | None = None, data_dir: Path = PROCESSED_DIR
+    lang: str = "en", split: str | None = None, data_dir: Path = PROCESSED_DIR
 ) -> list[dict]:
     with open(data_dir / f"cards_{lang}.jsonl", encoding="utf-8") as f:
         cards = [json.loads(line) for line in f]
@@ -156,7 +185,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--lang", default="es")
+    parser.add_argument("--lang", default="en")
     args = parser.parse_args()
     build(args.lang)
 
