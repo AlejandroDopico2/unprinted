@@ -35,6 +35,11 @@ EXCLUDED_LAYOUTS = {
     "meld",
 }
 EXCLUDED_SET_TYPES = {"token", "memorabilia", "funny", "minigame", "alchemy"}
+# Cartas de playtest de broma: también salen en sets normales (Mystery Booster 2) y de
+# promos, así que no basta con filtrar por tipo de set.
+EXCLUDED_PROMO_TYPES = {"playtest"}
+# Productos que no son cartas de juego (fichas de ayuda, hojas de pegatinas...).
+EXCLUDED_TYPE_LINES = {"Card", "Stickers"}
 
 SPLITS = (("train", 0.90), ("val", 0.95), ("test", 1.0))
 RARITIES = {"common", "uncommon", "rare", "mythic"}
@@ -52,6 +57,8 @@ def is_candidate(card: dict, lang: str) -> bool:
         and card.get("oracle_id")
         and card.get("layout") not in EXCLUDED_LAYOUTS
         and card.get("set_type") not in EXCLUDED_SET_TYPES
+        and not EXCLUDED_PROMO_TYPES.intersection(card.get("promo_types") or [])
+        and card.get("type_line") not in EXCLUDED_TYPE_LINES
         and not card.get("digital")
     )
 

@@ -19,7 +19,7 @@ import json
 import os
 import subprocess
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -64,6 +64,40 @@ class ModelMeta:
     version: int = 0
     git_commit: str = ""
     published_at: str = ""
+    # Qué cambia en esta versión, y el historial de todas (la más reciente, la última).
+    notes: str = ""
+    changelog: list[dict] = field(default_factory=list)
+
+    @classmethod
+    def from_json(cls, data: dict) -> "ModelMeta":
+        """Tolera campos que falten (versiones antiguas) o sobren (versiones futuras)."""
+        names = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in names})
+
+
+def changelog_entry(meta: ModelMeta) -> dict:
+    return {
+        "version": meta.version,
+        "published_at": meta.published_at,
+        "val_loss": round(meta.val_loss, 4),
+        "dataset_fingerprint": meta.dataset_fingerprint,
+        "git_commit": meta.git_commit,
+        "notes": meta.notes,
+    }
+
+
+def build_changelog(local: ModelMeta, remote: ModelMeta | None) -> list[dict]:
+    """Historial del publicado más la entrada de `local`.
+
+    Las versiones publicadas antes de que existiera el changelog no lo traen:
+    se reconstruye su entrada con sus propios metadatos.
+    """
+    history = list(remote.changelog) if remote else []
+    if remote and not any(e["version"] == remote.version for e in history):
+        history.append(
+            changelog_entry(remote) | {"notes": remote.notes or "Initial release."}
+        )
+    return history + [changelog_entry(local)]
 
 
 def dataset_fingerprint(lang: str) -> str:
@@ -106,6 +140,23 @@ def decide(
     return Decision(
         False, f"no mejora lo suficiente: {comparison}, delta mínimo {min_delta}"
     )
+
+
+def changelog_table(changelog: list[dict]) -> str:
+    """Tabla markdown, la versión más reciente arriba. La val loss solo es comparable
+    entre versiones evaluadas sobre el mismo split val (misma huella)."""
+    if not changelog:
+        return "No previous versions."
+    rows = ["| Version | Date | Val loss | Notes |", "|---|---|---|---|"]
+    for i, e in enumerate(changelog):
+        new_split = (
+            i > 0
+            and e["dataset_fingerprint"] != changelog[i - 1]["dataset_fingerprint"]
+        )
+        loss = f"{e['val_loss']:.4f}" + (" (new val split)" if new_split else "")
+        notes = " ".join(e.get("notes", "").split()).replace("|", "\\|")
+        rows.insert(2, f"| v{e['version']} | {e['published_at']} | {loss} | {notes} |")
+    return "\n".join(rows)
 
 
 def model_card(meta: ModelMeta, repo_id: str) -> str:
@@ -168,6 +219,10 @@ The prompt can fix the beginning of the card, e.g.
 
 Weights are stored in float16.
 
+## Changelog
+
+{changelog_table(meta.changelog)}
+
 ## Disclaimer
 
 Unofficial fan project, not affiliated with or endorsed by Wizards of the Coast. Magic:
@@ -226,7 +281,7 @@ def fetch_remote_meta(repo_id: str, token: str | None) -> ModelMeta | None:
         return None
     # Sin revisión fija, hf_hub_download resuelve siempre el último commit de main.
     path = hf_hub_download(repo_id, META_FILE, token=token)
-    return ModelMeta(**json.loads(Path(path).read_text()))
+    return ModelMeta.from_json(json.loads(Path(path).read_text()))
 
 
 def git_commit() -> str:
@@ -261,6 +316,7 @@ def upload(model_dir: str, meta: ModelMeta, repo_id: str, token: str) -> str:
             repo_id=repo_id,
             folder_path=staging,
             commit_message=f"v{meta.version}: val loss {meta.val_loss:.4f}",
+            commit_description=meta.notes or None,
         )
     api.create_tag(repo_id, tag=f"v{meta.version}", revision=commit.oid)
     return commit.commit_url
@@ -272,8 +328,15 @@ def publish(
     force: bool = False,
     dry_run: bool = False,
     min_delta: float = MIN_DELTA,
+    notes: str = "",
 ) -> bool:
-    """Publica `model_dir` si mejora al del Hub. Devuelve si lo ha publicado."""
+    """Publica `model_dir` si mejora al del Hub. Devuelve si lo ha publicado.
+
+    `notes` explica qué cambia en esta versión: va al changelog de la model card y a la
+    descripción del commit en el Hub. Es obligatorio con --force.
+    """
+    if force and not notes.strip():
+        raise SystemExit("Con --force hay que explicar el motivo con --notes")
     local_meta = read_local_meta(model_dir)
     lang, base_model = local_meta["lang"], local_meta["base_model"]
     repo_id = repo_id or default_repo(lang)
@@ -298,6 +361,8 @@ def publish(
     local.version = (remote.version if remote else 0) + 1
     local.git_commit = git_commit()
     local.published_at = datetime.now(UTC).strftime("%Y-%m-%d")
+    local.notes = notes.strip()
+    local.changelog = build_changelog(local, remote)
     if dry_run:
         print(f"[dry-run] Se publicaría como v{local.version}:")
         print(json.dumps(asdict(local), indent=2))
@@ -320,8 +385,13 @@ def main():
         "--dry-run", action="store_true", help="Evalúa y compara, sin subir"
     )
     parser.add_argument("--min-delta", type=float, default=MIN_DELTA)
+    parser.add_argument(
+        "--notes",
+        default="",
+        help="Qué cambia en esta versión (obligatorio con --force)",
+    )
     args = parser.parse_args()
-    publish(args.model, args.repo, args.force, args.dry_run, args.min_delta)
+    publish(args.model, args.repo, args.force, args.dry_run, args.min_delta, args.notes)
 
 
 if __name__ == "__main__":

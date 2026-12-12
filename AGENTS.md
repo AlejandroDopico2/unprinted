@@ -48,7 +48,7 @@ Generador de cartas de Magic. Ver `README.md` para el detalle.
 - Modelos en `models/`: `gpt2_cards_<lang>/` y `rnn_names_<lang>.pt`.
 - `src/mtgforge/hub.py`: publica el modelo en HF Hub (`AlexDopico/mtgforge-gpt2-cards-en`)
   si mejora al publicado. Token en `MTGFORGE_HF_TOKEN` (en `~/.zshrc.local`). No publicar
-  con `--force` sin preguntar.
+  con `--force` sin preguntar; con `--force` hay que dar `--notes` (van al changelog de la model card).
 - `app/streamlit_app.py`: demo.
 - `data/` y `models/` no están en git: se regeneran con los scripts.
 
