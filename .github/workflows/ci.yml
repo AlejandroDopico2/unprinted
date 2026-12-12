@@ -1,0 +1,37 @@
+# Lint y tests en cada PR y en cada push a main.
+# Los tests no usan torch, así que no se instala (ni CUDA): son ~6 GB menos.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      # Los mismos hooks que en local (ruff, formato, uv.lock...), sobre todo el repo.
+      - run: uvx pre-commit run --all-files --show-diff-on-failure
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Instalar dependencias (sin torch ni CUDA)
+        run: |
+          grep -oE 'name = "(nvidia-[^"]+|torch|triton)"' uv.lock \
+            | cut -d'"' -f2 | sort -u | sed 's/^/--no-install-package=/' \
+            | xargs uv sync --locked --group dev
+      - run: uv run --no-sync pytest -v
