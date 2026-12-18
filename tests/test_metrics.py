@@ -3,6 +3,7 @@
 import pytest
 
 from mtgforge.eval import metrics
+from mtgforge.eval.diversity import DiversityReport
 from mtgforge.eval.novelty import NoveltyReport
 
 RECORDS = [
@@ -60,6 +61,43 @@ def test_rejects_splits_that_include_train(split):
         metrics.main(["--split", split])
 
 
+def test_format_diversity():
+    report = DiversityReport(
+        total=4,
+        distinct_1=0.5,
+        distinct_2=0.75,
+        distinct_3=1.0,
+        duplicate_cards=1,
+        duplicate_names=2,
+        tv_type=0.1,
+        tv_color=0.2,
+        tv_mana_value=0.3,
+    )
+    text = metrics.format_diversity(report, "en · test")
+    assert "Diversidad · en · test · 4 cartas" in text
+    assert "0.500 / 0.750 / 1.000" in text
+    assert "nombres repetidos:             2 (50.0 %)" in text
+    assert "tipo 0.100 · color 0.200 · coste 0.300" in text
+
+
+@pytest.mark.parametrize(
+    "argv", [["--sample", "0"], ["--generate", "5", "--sample", "5"]]
+)
+def test_rejects_bad_sample(argv):
+    with pytest.raises(SystemExit):
+        metrics.parse_metrics_args(argv)
+
+
+def test_sample_is_parsed_alongside_check_options():
+    args = metrics.parse_metrics_args(["--split", "val", "--sample", "50"])
+    assert (args.split, args.sample, args.generate) == ("val", 50, None)
+
+
+def test_sample_larger_than_split(fake_data):
+    with pytest.raises(SystemExit):
+        metrics.main(["--sample", "5"])
+
+
 def test_main_on_test_split(fake_data, capsys):
     metrics.main(["--split", "test"])
     out = capsys.readouterr().out
@@ -67,3 +105,4 @@ def test_main_on_test_split(fake_data, capsys):
     # Zap es Shock con otro nombre: el ~ lo pone card_to_text
     assert "copia exacta:                  1 (100.0 %)" in out
     assert "1.00  Zap  ≈  Shock" in out
+    assert "Diversidad · en · test · 1 cartas" in out

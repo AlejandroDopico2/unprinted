@@ -74,6 +74,15 @@ def jaccard(a: set, b: set) -> float:
     return len(intersec) / (len(a) + len(b) - len(intersec))
 
 
+def get_key(card: Card) -> tuple:
+    return (
+        card.mana_cost,
+        card.type_line,
+        card.pt,
+        tuple(tokens(normalize_text(card.text, card.name))),
+    )
+
+
 class NoveltyIndex:
     """Índice de las cartas del train para buscar copias.
 
@@ -86,7 +95,7 @@ class NoveltyIndex:
         self.cards = cards
         self.n = n
         self.names = {normalize_name(c.name) for c in cards}
-        self.cards_keys = {self._get_key(c) for c in cards}
+        self.cards_keys = {get_key(c) for c in cards}
         self.card_shingles = [self._shingles(c) for c in cards]
 
         self.index = defaultdict(list)
@@ -105,7 +114,7 @@ class NoveltyIndex:
         carta del train. Tokens y no el texto, para que quitar el reminder text no deje
         diferencias de espacios ("Flying , vigilance")."""
 
-        return self._get_key(card) in self.cards_keys
+        return get_key(card) in self.cards_keys
 
     def nearest(self, card: Card) -> tuple[Card | None, float]:
         """Carta del train más parecida por texto y su similitud.
@@ -142,14 +151,6 @@ class NoveltyIndex:
 
     def _shingles(self, card: Card) -> set[Shingle]:
         return shingles(tokens(normalize_text(card.text, card.name)), self.n)
-
-    def _get_key(self, card: Card) -> tuple:
-        return (
-            card.mana_cost,
-            card.type_line,
-            card.pt,
-            tuple(tokens(normalize_text(card.text, card.name))),
-        )
 
 
 @dataclass

@@ -1,20 +1,28 @@
-"""Métricas de calidad sobre cartas reales o generadas (por ahora, novedad).
+"""Métricas de calidad sobre cartas reales o generadas: novedad y diversidad.
 
     uv run python -m mtgforge.eval.metrics                  # referencia: split test
-    uv run python -m mtgforge.eval.metrics --split val
+    uv run python -m mtgforge.eval.metrics --sample 500     # 500 cartas al azar del test
     uv run python -m mtgforge.eval.metrics --generate 500   # mismas opciones que check
+
+La diversidad depende del tamaño de la muestra: para comparar un modelo con las cartas
+reales, usa el mismo número en --sample y --generate.
 
 Siempre se compara contra el train, así que --split train y --split all no tienen sentido
 (serían copias de sí mismas). Las cartas reales dan la referencia: el test también tiene
 reimpresiones funcionales y ciclos, así que su novedad no es 100 %.
 """
 
+import argparse
+import random
 import sys
 from collections import Counter
 
 from mtgforge.data.build import load_cards
 from mtgforge.eval.check import generated_cards, parse_args, to_card
+from mtgforge.eval.diversity import DiversityReport, diversity
 from mtgforge.eval.novelty import NoveltyIndex, NoveltyReport, novelty
+
+SAMPLE_SEED = 0
 
 
 def format_novelty(
@@ -49,10 +57,46 @@ def format_novelty(
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None, threshold: float = 0.8):
-    args = parse_args(argv)
+def format_diversity(report: DiversityReport, title: str) -> str:
+    def pct(n: int) -> str:
+        return f"{100 * n / report.total:.1f} %" if report.total else "-"
+
+    distinct = " / ".join(
+        f"{d:.3f}" for d in (report.distinct_1, report.distinct_2, report.distinct_3)
+    )
+    return "\n".join(
+        [
+            f"Diversidad · {title} · {report.total} cartas",
+            f"  distinct-1/2/3 (texto):    {distinct}",
+            f"  reglas repetidas:          {report.duplicate_cards:>5} "
+            f"({pct(report.duplicate_cards)})",
+            f"  nombres repetidos:         {report.duplicate_names:>5} "
+            f"({pct(report.duplicate_names)})",
+            "  distancia al train (TV; 0 = igual, 1 = sin solape):",
+            f"    tipo {report.tv_type:.3f} · color {report.tv_color:.3f} · "
+            f"coste {report.tv_mana_value:.3f}",
+        ]
+    )
+
+
+def parse_metrics_args(argv: list[str] | None) -> argparse.Namespace:
+    """Las opciones de check, más --sample (solo con cartas reales)."""
+    extra = argparse.ArgumentParser(add_help=False)
+    extra.add_argument("--sample", type=int, metavar="N")
+    known, rest = extra.parse_known_args(argv)
+    args = parse_args(rest)
+    args.sample = known.sample
     if args.split in ("train", "all"):
         sys.exit(f"--split {args.split} no tiene sentido: se compara contra el train")
+    if args.sample is not None and (args.generate or args.sample <= 0):
+        sys.exit(
+            "--sample N (N > 0) solo vale con cartas reales; con --generate ya eliges N"
+        )
+    return args
+
+
+def main(argv: list[str] | None = None, threshold: float = 0.8):
+    args = parse_metrics_args(argv)
 
     train = [to_card(r) for r in load_cards(args.lang, "train")]
     index = NoveltyIndex(train)
@@ -63,10 +107,17 @@ def main(argv: list[str] | None = None, threshold: float = 0.8):
     else:
         cards = [to_card(r) for r in load_cards(args.lang, args.split)]
         title = f"{args.lang} · {args.split}"
+        if args.sample:
+            if args.sample > len(cards):
+                sys.exit(f"--sample {args.sample}: el split solo tiene {len(cards)}")
+            cards = random.Random(SAMPLE_SEED).sample(cards, args.sample)
+            title += f" (muestra de {args.sample})"
 
     report = novelty(cards, index, threshold=threshold, examples=args.examples)
     copied = [c.name for c in cards if index.name_in_train(c)]
     print(format_novelty(report, title, threshold, copied))
+    print()
+    print(format_diversity(diversity(cards, reference=train), title))
 
 
 if __name__ == "__main__":
