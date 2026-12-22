@@ -14,43 +14,13 @@ Los tests de `tests/test_novelty.py` son la especificación. Para lanzarlo sobre
 reales o generadas: `uv run python -m mtgforge.eval.metrics`.
 """
 
-import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from mtgforge.card import Card
-from mtgforge.data.format import replace_self_references
+from mtgforge.eval.text import get_key, normalize_name, normalize_text, tokens
 
 Shingle = tuple[str, ...]
-
-# Un símbolo entre llaves ({t}, {2/w}) o una palabra que admite ~ + - / ' ("+1/+1",
-# "can't"). Lo demás (, . : —) no encaja en ninguna alternativa y findall lo salta.
-TOKEN = re.compile(r"\{[^}]+\}|[\w~+\-/']+")
-
-
-def normalize_name(name: str) -> str:
-    """Minúsculas (casefold) y espacios colapsados, sin espacios en los extremos."""
-    return " ".join(name.split()).casefold()
-
-
-def normalize_text(text: str, name: str = "") -> str:
-    """Texto de reglas comparable entre cartas:
-
-    - las referencias a la propia carta pasan a "~" (Card.text trae el nombre real:
-      text_to_card deshace el "~"). Ya hay una función para esto en data/format.py;
-    - sin reminder text (lo que va entre paréntesis);
-    - en minúsculas y con espacios y saltos de línea colapsados a un espacio.
-    """
-    text = replace_self_references(text, name)
-    text = re.sub(r"\([^)]*\)", " ", text)
-    return normalize_name(text)
-
-
-def tokens(text: str) -> list[str]:
-    """Palabras del texto normalizado. Un símbolo entre llaves ({T}, {2/W}) es un token;
-    "+1/+1", "-2/-2" y "can't" también. La puntuación (, . : —) no forma parte de ningún
-    token."""
-    return TOKEN.findall(text)
 
 
 def shingles(words: list[str], n: int = 3) -> set[Shingle]:
@@ -72,15 +42,6 @@ def jaccard(a: set, b: set) -> float:
 
     intersec = a.intersection(b)
     return len(intersec) / (len(a) + len(b) - len(intersec))
-
-
-def get_key(card: Card) -> tuple:
-    return (
-        card.mana_cost,
-        card.type_line,
-        card.pt,
-        tuple(tokens(normalize_text(card.text, card.name))),
-    )
 
 
 class NoveltyIndex:

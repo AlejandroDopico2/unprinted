@@ -22,7 +22,7 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 
 from mtgforge.card import Card
-from mtgforge.eval.novelty import get_key, normalize_name, normalize_text, tokens
+from mtgforge.eval.text import get_key, normalize_name, normalize_text, tokens
 
 NGram = tuple[str, ...]
 

@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from mtgforge.card import Card
-from mtgforge.eval.novelty import normalize_text
+from mtgforge.eval.text import normalize_text
 
 COLORS = "WUBRG"
 
