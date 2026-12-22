@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from mtgforge.card import CARD_TYPES, Card
+from mtgforge.card import Card
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,7 @@ def unknown_type(card: Card) -> Violation | None:
         return Violation(
             rule="structure.unknown_type",
             severity="hard",
-            message=f"Unknown card type {unknown} (not one of {', '.join(sorted(CARD_TYPES))}).",
+            message=f"Unknown card type: {unknown}.",
         )
 
     return None
