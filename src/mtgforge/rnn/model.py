@@ -50,7 +50,7 @@ class CharVocab:
     def encode(self, text):
         unk = [c for c in text if c not in self.stoi]
         if unk:
-            raise KeyError(f"Caracteres fuera del vocabulario: {unk}")
+            raise KeyError(f"Characters outside the vocabulary: {unk}")
         return [
             self.stoi[self.START],
             *(self.stoi[c] for c in text),
@@ -62,7 +62,7 @@ class CharVocab:
 
 
 def save_checkpoint(path, model, vocab, hparams):
-    """Guarda pesos, vocabulario e hiperparámetros juntos para poder recargarlo sin config."""
+    """Saves weights, vocabulary and hyperparameters together, so it reloads without a config."""
     torch.save(
         {"state_dict": model.state_dict(), "chars": vocab.itos[3:], "hparams": hparams},
         path,

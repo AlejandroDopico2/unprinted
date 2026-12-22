@@ -1,13 +1,13 @@
-"""Color pie: ¿los efectos de la carta encajan con sus colores?
+"""Color pie: do the effects of a card fit its colors?
 
-Cada color de Magic tiene efectos propios (contrarrestar es azul, la prisa es roja). La
-tabla efecto x color no se escribe a mano: se aprende de las cartas monocolor del train.
-Después se mira qué cartas tienen algún efecto impropio de sus colores.
+Each Magic color has its own effects (countering is blue, haste is red). The effect x
+color table is not written by hand: it is learned from the mono-colored train cards.
+Then we look for cards with an effect that does not belong to their colors.
 
-No es una regla absoluta: también hay cartas reales que se salen. Sirve para comparar
-porcentajes con la referencia (split test), no para dar por inválida una carta.
+It is not an absolute rule: some real cards break it too. It is meant to compare
+percentages with the reference (test split), not to declare a card invalid.
 
-Los tests de `tests/test_colorpie.py` son la especificación.
+The tests in `tests/test_colorpie.py` are the specification.
 """
 
 import re
@@ -19,21 +19,21 @@ from mtgforge.eval.text import normalize_text
 
 COLORS = "WUBRG"
 
-# efecto -> {color: afinidad}; las cinco afinidades de un efecto suman 1.
+# effect -> {color: affinity}; the five affinities of an effect add up to 1.
 ColorPie = dict[str, dict[str, float]]
 
 
 def _keyword(name: str) -> re.Pattern:
-    """La habilidad es una lista de keywords que incluye `name` ("flying, haste").
+    """The ability is a list of keywords that includes `name` ("flying, haste").
 
-    Así se distingue tener la keyword de mencionarla ("destroy target creature with
-    flying") o concederla ("target creature gains haste").
+    This tells having the keyword apart from mentioning it ("destroy target creature
+    with flying") or granting it ("target creature gains haste").
     """
     return re.compile(rf"^(?:[a-z ]+,)* ?{name}(?: ?,[a-z ,]+)?$")
 
 
-# Se buscan en cada habilidad por separado, ya normalizada (minúsculas, sin reminder
-# text y con ~ en vez del nombre). `[^.]*` impide saltar a la frase siguiente.
+# Searched in each ability separately, already normalized (lowercase, no reminder text
+# and ~ instead of the name). `[^.]*` prevents jumping to the next sentence.
 EFFECTS: dict[str, re.Pattern] = {
     "counter_spell": re.compile(r"\bcounter target [^.]*\bspell"),
     "destroy_creature": re.compile(
@@ -64,11 +64,11 @@ EFFECTS: dict[str, re.Pattern] = {
 
 
 def effects(card: Card) -> set[str]:
-    """Nombres de los EFFECTS que aparecen en alguna habilidad de la carta.
+    """Names of the EFFECTS that appear in any ability of the card.
 
-    Se mira habilidad por habilidad (`card.abilities`), normalizando cada una con
-    `normalize_text`: si se normaliza el texto entero se pierden los saltos de línea, y
-    los patrones de keywords (que van de ^ a $) dejan de encajar.
+    Each ability (`card.abilities`) is normalized on its own with `normalize_text`:
+    normalizing the whole text would lose the line breaks, and the keyword patterns
+    (which go from ^ to $) would no longer match.
     """
     effects_set = set()
     for ability in card.abilities:
@@ -84,12 +84,12 @@ def effects(card: Card) -> set[str]:
 
 
 def learn_pie(cards: list[Card], min_count: int = 50) -> ColorPie:
-    """Aprende la afinidad de cada efecto con cada color.
+    """Learns the affinity of each effect with each color.
 
-    Solo cuentan las cartas monocolor que no son tierras. Para cada efecto y color:
-    cartas de ese color con el efecto / cartas de ese color; luego se divide entre la
-    suma de los cinco para que sumen 1. Los efectos con menos de `min_count` cartas se
-    descartan (no salen en el resultado): con tan pocas, la proporción no es fiable.
+    Only mono-colored nonland cards count. For each effect and color: cards of that
+    color with the effect / cards of that color; then divided by the sum of the five so
+    that they add up to 1. Effects with fewer than `min_count` cards are dropped (they
+    are not in the result): with so few, the ratio is not reliable.
     """
     color_effect_count = {effect: Counter() for effect in EFFECTS}
     color_count = Counter()
@@ -119,7 +119,7 @@ def learn_pie(cards: list[Card], min_count: int = 50) -> ColorPie:
 
 
 def is_evaluable(card: Card, pie: ColorPie) -> bool:
-    """¿Se puede juzgar? No es tierra, tiene algún color y algún efecto que esté en
+    """Can it be judged? It is not a land, has some color and some effect that is in
     `pie`."""
     if card.is_land or not card.colors:
         return False
@@ -128,11 +128,11 @@ def is_evaluable(card: Card, pie: ColorPie) -> bool:
 
 
 def off_color(card: Card, pie: ColorPie, threshold: float = 0.05) -> set[str]:
-    """Efectos de la carta impropios de sus colores.
+    """Effects of the card that do not belong to its colors.
 
-    Un efecto es impropio si su afinidad es menor que `threshold` en TODOS los colores
-    de la carta: en una multicolor basta con que uno lo permita. Si la carta no es
-    evaluable, el conjunto vacío.
+    An effect is off-color if its affinity is below `threshold` in ALL the colors of the
+    card: for a multicolor card, one color allowing it is enough. If the card is not
+    evaluable, the empty set.
     """
     if not is_evaluable(card, pie):
         return set()
@@ -148,12 +148,12 @@ def off_color(card: Card, pie: ColorPie, threshold: float = 0.05) -> set[str]:
 @dataclass
 class ColorPieReport:
     total: int = 0
-    evaluated: int = 0  # las que cumplen is_evaluable: es el denominador de off_color
-    off_color: int = 0  # cartas con al menos un efecto impropio
-    # efecto -> cartas en las que es impropio
+    evaluated: int = 0  # those that satisfy is_evaluable: the denominator of off_color
+    off_color: int = 0  # cards with at least one off-color effect
+    # effect -> cards in which it is off-color
     by_effect: dict[str, int] = field(default_factory=dict)
-    # Las primeras que se salen: (nombre, colores en orden WUBRG, efectos por orden
-    # alfabético), p. ej. ("Odd Bear", "G", ["counter_spell"])
+    # The first off-color cards: (name, colors in WUBRG order, effects in alphabetical
+    # order), e.g. ("Odd Bear", "G", ["counter_spell"])
     examples: list[tuple[str, str, list[str]]] = field(default_factory=list)
 
 

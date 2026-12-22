@@ -1,5 +1,5 @@
-# Lint y tests en cada PR y en cada push a main.
-# Los tests no usan torch, así que no se instala (ni CUDA): son ~6 GB menos.
+# Lint and tests on every PR and every push to main.
+# The tests do not use torch, so it is not installed (nor CUDA): ~6 GB less.
 name: CI
 
 on:
@@ -19,7 +19,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      # Los mismos hooks que en local (ruff, formato, uv.lock...), sobre todo el repo.
+      # The same hooks as locally (ruff, format, uv.lock...), on the whole repo.
       - run: uvx pre-commit run --all-files --show-diff-on-failure
 
   test:
@@ -29,7 +29,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Instalar dependencias (sin torch ni CUDA)
+      - name: Install dependencies (without torch or CUDA)
         run: |
           grep -oE 'name = "(nvidia-[^"]+|torch|triton)"' uv.lock \
             | cut -d'"' -f2 | sort -u | sed 's/^/--no-install-package=/' \

@@ -1,7 +1,7 @@
-"""Descarga y lectura de los bulk data de Scryfall.
+"""Download and reading of Scryfall's bulk data.
 
-Scryfall pide no hacer scraping carta a carta: los bulk data se regeneran a diario
-y contienen todas las cartas en todos los idiomas.
+Scryfall asks not to scrape card by card: the bulk data is regenerated daily and
+contains every card in every language.
 https://scryfall.com/docs/api/bulk-data
 """
 
@@ -28,7 +28,7 @@ def bulk_path(kind: str, raw_dir: Path = RAW_DIR) -> Path:
 def download_bulk(kind: str, raw_dir: Path = RAW_DIR, force: bool = False) -> Path:
     dest = bulk_path(kind, raw_dir)
     if dest.exists() and not force:
-        print(f"{dest} ya existe (usa --force para volver a descargar)")
+        print(f"{dest} already exists (use --force to download it again)")
         return dest
 
     meta = requests.get(f"{BULK_API}/{kind}", headers=HEADERS, timeout=30)
@@ -52,7 +52,7 @@ def download_bulk(kind: str, raw_dir: Path = RAW_DIR, force: bool = False) -> Pa
 
 
 def iter_cards(path: Path) -> Iterator[dict]:
-    """Itera un fichero .jsonl.gz de Scryfall sin cargarlo entero en memoria."""
+    """Iterates over a Scryfall .jsonl.gz file without loading it all into memory."""
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
             if line.strip():

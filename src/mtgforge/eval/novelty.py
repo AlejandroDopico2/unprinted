@@ -1,17 +1,15 @@
-"""Novedad: ¿las cartas generadas son nuevas o copias (casi) literales del train?
+"""Novelty: are the generated cards new or (near) verbatim copies of the train split?
 
-Tres niveles, de más a menos estricto:
+Three levels:
 
-- **nombre copiado**: el nombre ya existe en el train (sin distinguir mayúsculas ni
-  espacios).
-- **copia exacta**: mismo coste, misma línea de tipo, misma F/R y las mismas palabras
-  de reglas (tokens) que una carta del train, aunque se llame distinto. Así se detecta también una criatura
-  vanilla calcada (texto vacío).
-- **casi copia**: la carta del train más parecida tiene una similitud de texto ≥ umbral.
-  La similitud es la de Jaccard entre los conjuntos de n-gramas de palabras (shingles).
+- **copied name**: the name already exists in train (ignoring case and spacing).
+- **exact copy**: same cost, type line, P/T and rules words (tokens) as a train card,
+  even with a different name. This also catches a copied vanilla creature (empty text).
+- **near copy**: the most similar train card has a text similarity ≥ threshold. The
+  similarity is the Jaccard index between the sets of word n-grams (shingles).
 
-Los tests de `tests/test_novelty.py` son la especificación. Para lanzarlo sobre cartas
-reales o generadas: `uv run python -m mtgforge.eval.metrics`.
+The tests in `tests/test_novelty.py` are the specification. To run it on real or
+generated cards: `uv run python -m mtgforge.eval.metrics`.
 """
 
 from collections import Counter, defaultdict
@@ -24,8 +22,8 @@ Shingle = tuple[str, ...]
 
 
 def shingles(words: list[str], n: int = 3) -> set[Shingle]:
-    """n-gramas de palabras consecutivas. Con menos de n palabras (pero alguna), el
-    único shingle es la secuencia entera; sin palabras, el conjunto vacío."""
+    """N-grams of consecutive words. With fewer than n words (but at least one), the
+    only shingle is the whole sequence; with no words, the empty set."""
     if not words:
         return set()
 
@@ -36,7 +34,7 @@ def shingles(words: list[str], n: int = 3) -> set[Shingle]:
 
 
 def jaccard(a: set, b: set) -> float:
-    """|a ∩ b| / |a u b|. Dos conjuntos vacíos dan 0.0 (no hay nada que comparar)."""
+    """|a ∩ b| / |a ∪ b|. Two empty sets give 0.0 (there is nothing to compare)."""
     if not a or not b:
         return 0.0
 
@@ -45,11 +43,11 @@ def jaccard(a: set, b: set) -> float:
 
 
 class NoveltyIndex:
-    """Índice de las cartas del train para buscar copias.
+    """Index of the train cards to look for copies.
 
-    Se construye una vez y se consulta muchas veces: con ~28k cartas en el train, comparar
-    cada carta generada contra todas por fuerza bruta es demasiado lento (hay un test de
-    rendimiento). Pista: ¿qué cartas pueden tener similitud > 0 con una consulta?
+    Built once and queried many times. With ~28k train cards, comparing each generated
+    card against all of them is too slow (there is a performance test): an inverted
+    index (shingle -> cards) limits the search to the cards that share some shingle.
     """
 
     def __init__(self, cards: list[Card], n: int = 3):
@@ -71,17 +69,17 @@ class NoveltyIndex:
         return normalize_name(card.name) in self.names
 
     def is_exact_copy(self, card: Card) -> bool:
-        """Mismo mana_cost, type_line, pt y tokens(normalize_text(text, name)) que alguna
-        carta del train. Tokens y no el texto, para que quitar el reminder text no deje
-        diferencias de espacios ("Flying , vigilance")."""
+        """Same mana_cost, type_line, pt and tokens(normalize_text(text, name)) as some
+        train card. Tokens rather than the text, so that dropping the reminder text does
+        not leave spacing differences ("Flying , vigilance")."""
 
         return get_key(card) in self.cards_keys
 
     def nearest(self, card: Card) -> tuple[Card | None, float]:
-        """Carta del train más parecida por texto y su similitud.
+        """Most similar train card by text, and its similarity.
 
-        (None, 0.0) si la carta no tiene texto o no comparte ningún shingle con el train.
-        Con empate, cualquiera de las empatadas vale.
+        (None, 0.0) if the card has no text or shares no shingle with train. On a tie,
+        any of the tied cards is fine.
         """
         query = self._shingles(card)
         max_sim = 0.0
@@ -119,10 +117,10 @@ class NoveltyReport:
     total: int = 0
     name_copies: int = 0
     exact_copies: int = 0
-    near_copies: int = 0  # similitud ≥ umbral (incluye las copias exactas con texto)
-    # Media de la similitud con la más parecida, solo sobre las cartas con texto.
+    near_copies: int = 0  # similarity ≥ threshold (includes exact copies with text)
+    # Mean similarity to the nearest card, only over the cards with text.
     mean_similarity: float = 0.0
-    # Las más parecidas, de mayor a menor similitud: (nombre, nombre en train, similitud)
+    # The most similar ones, in descending order: (name, name in train, similarity)
     examples: list[tuple[str, str, float]] = field(default_factory=list)
 
 

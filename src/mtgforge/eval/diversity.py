@@ -1,20 +1,20 @@
-"""Diversidad: ¿el modelo genera variedad o repite siempre lo mismo?
+"""Diversity: does the model generate variety or always repeat the same thing?
 
-La novedad compara cada carta con el train; la diversidad mira la muestra en conjunto:
+Novelty compares each card with the train split; diversity looks at the sample as a
+whole:
 
-- **distinct-n** (Li et al., 2016, https://arxiv.org/abs/1510.03055): n-gramas distintos
-  entre n-gramas totales en el texto de reglas de toda la muestra. 1.0 = nunca repite
-  una secuencia de n palabras; cerca de 0 = siempre las mismas frases.
-- **repetidas dentro de la muestra**: cartas con las mismas reglas y nombres repetidos.
-- **distribución frente al train**: tipo, color y coste. Un modelo puede ser variado en
-  el texto y aun así generar casi solo criaturas verdes de coste 2. Se mide con la
-  distancia de variación total (TV): 0 = misma distribución, 1 = no se solapan.
+- **distinct-n** (Li et al., 2016, https://arxiv.org/abs/1510.03055): distinct n-grams
+  over total n-grams in the rules text of the whole sample. 1.0 = it never repeats a
+  sequence of n words; close to 0 = always the same phrases.
+- **repeated within the sample**: cards with the same rules and repeated names.
+- **distribution vs. train**: type, color and cost. A model may have varied text and
+  still generate almost only green creatures of cost 2. Measured with the total
+  variation distance (TV): 0 = same distribution, 1 = no overlap.
 
-Distinct-n y las repeticiones dependen del tamaño de la muestra (con más cartas, más
-repeticiones), así que solo se comparan muestras del mismo tamaño: `--sample` en
-`mtgforge.eval.metrics`.
+Distinct-n and the repetitions depend on the sample size (more cards, more repetitions),
+so only samples of the same size are comparable: `--sample` in `mtgforge.eval.metrics`.
 
-Los tests de `tests/test_diversity.py` son la especificación.
+The tests in `tests/test_diversity.py` are the specification.
 """
 
 from collections import Counter
@@ -39,15 +39,14 @@ CATEGORIES = (
 
 
 def ngrams(words: list[str], n: int) -> list[NGram]:
-    """Todos los n-gramas, CON repeticiones y en orden (a diferencia de `shingles`, que
-    es un conjunto). Con menos de n palabras, ninguno."""
+    """All the n-grams, WITH repetitions and in order (unlike `shingles`, which is a
+    set). With fewer than n words, none."""
     return list(zip(*[words[i:] for i in range(n)], strict=False))
 
 
 def distinct_n(texts: list[list[str]], n: int) -> float:
-    """n-gramas distintos / n-gramas totales, contando todos los textos juntos. Un
-    n-grama repetido en dos textos distintos cuenta como repetido. 0.0 si no hay
-    ninguno."""
+    """Distinct n-grams / total n-grams, counting all the texts together. An n-gram
+    repeated in two different texts counts as repeated. 0.0 if there are none."""
     unique = set()
     total = 0
 
@@ -60,16 +59,16 @@ def distinct_n(texts: list[list[str]], n: int) -> float:
 
 
 def duplicates(items: list[Hashable]) -> int:
-    """Cuántos elementos son iguales a alguno anterior: [a, b, a, a] -> 2."""
+    """How many elements are equal to a previous one: [a, b, a, a] -> 2."""
     return len(items) - len(set(items))
 
 
 def type_category(card: Card) -> str:
-    """Una categoría por carta, la primera que encaje en este orden: Creature, Land,
-    Planeswalker, Battle, Instant, Sorcery, Artifact, Enchantment; si no, "Other".
+    """One category per card, the first match in this order: Creature, Land,
+    Planeswalker, Battle, Instant, Sorcery, Artifact, Enchantment; otherwise, "Other".
 
-    El orden decide los tipos múltiples: Artifact Creature cuenta como Creature y
-    Artifact Land como Land.
+    The order settles multiple types: Artifact Creature counts as Creature and
+    Artifact Land as Land.
     """
     for cat in CATEGORIES:
         if cat in card.types:
@@ -79,7 +78,7 @@ def type_category(card: Card) -> str:
 
 
 def color_category(card: Card) -> str:
-    """ "W", "U", "B", "R" o "G" si es monocolor; "Multicolor" o "Colorless"."""
+    """ "W", "U", "B", "R" or "G" if mono-colored; "Multicolor" or "Colorless"."""
     if not card.colors:
         return "Colorless"
 
@@ -90,7 +89,7 @@ def color_category(card: Card) -> str:
 
 
 def mana_value_bucket(card: Card) -> str:
-    """ "land" para las tierras; si no, el valor de maná: "0" ... "6", o "7+"."""
+    """ "land" for lands; otherwise, the mana value: "0" ... "6", or "7+"."""
     if card.is_land:
         return "land"
 
@@ -98,15 +97,15 @@ def mana_value_bucket(card: Card) -> str:
 
 
 def distribution(values: list[Hashable]) -> dict[Hashable, float]:
-    """Frecuencia relativa de cada valor (suman 1). Lista vacía -> {}."""
+    """Relative frequency of each value (they add up to 1). Empty list -> {}."""
     counter = Counter(values)
     total = len(values)
     return {k: v / total for k, v in counter.items()}
 
 
 def total_variation(p: dict, q: dict) -> float:
-    """Distancia de variación total: la mitad de la suma de |p(x) - q(x)| sobre todos
-    los valores de cualquiera de las dos. Lo que falta en una cuenta como 0."""
+    """Total variation distance: half the sum of |p(x) - q(x)| over all the values of
+    either one. A value missing from one counts as 0."""
     total_keys = p.keys() | q.keys()
 
     return 0.5 * sum([abs(p.get(k, 0) - q.get(k, 0)) for k in total_keys])
@@ -118,21 +117,20 @@ class DiversityReport:
     distinct_1: float = 0.0
     distinct_2: float = 0.0
     distinct_3: float = 0.0
-    # mismas reglas (coste, tipo, F/R y texto) que otra anterior
+    # same rules (cost, type, P/T and text) as a previous one
     duplicate_cards: int = 0
-    duplicate_names: int = 0  # nombre normalizado igual a otro anterior
+    duplicate_names: int = 0  # normalized name equal to a previous one
     tv_type: float = 0.0
     tv_color: float = 0.0
     tv_mana_value: float = 0.0
 
 
 def diversity(cards: list[Card], reference: list[Card]) -> DiversityReport:
-    """Diversidad de `cards`; las distribuciones se comparan con las de `reference`
-    (el train).
+    """Diversity of `cards`; the distributions are compared with those of `reference`
+    (the train split).
 
-    El texto de cada carta se tokeniza como en novelty (con el nombre cambiado por ~):
-    si no, los nombres inflarían distinct-n. Para las cartas repetidas, la misma clave
-    que la copia exacta de novelty: ¿cómo la reutilizas sin copiar el código?
+    The text of each card is normalized first (with ~ instead of the name): otherwise,
+    names would inflate distinct-n.
     """
 
     def tv(category):

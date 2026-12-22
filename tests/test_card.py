@@ -62,7 +62,7 @@ def test_abilities_skip_blank_lines():
 
 
 def test_truncated_generation_does_not_break():
-    # Lo que devuelve text_to_card cuando el modelo se corta a medias.
+    # What text_to_card returns when the model is cut off halfway.
     card = Card.from_dict(
         text_to_card("<START> <NAME> Dragon <COST> {4}{R} <TYPE> Crea")
     )

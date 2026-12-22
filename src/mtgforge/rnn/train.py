@@ -1,4 +1,4 @@
-"""Entrena la RNN de nombres por caracteres sobre data/processed/cards_<lang>.jsonl."""
+"""Trains the character-level name RNN on data/processed/cards_<lang>.jsonl."""
 
 import argparse
 from dataclasses import asdict, dataclass
@@ -31,7 +31,7 @@ class TrainConfig:
     lr: float = 1e-3
     min_lr: float = 1e-5
     patience: int = 6
-    out: str = ""  # por defecto, models/rnn_names_<lang>.pt
+    out: str = ""  # default: models/rnn_names_<lang>.pt
 
     def __post_init__(self):
         self.out = self.out or str(MODELS_DIR / f"rnn_names_{self.lang}.pt")
@@ -105,14 +105,14 @@ def train(
 
     best_val, epochs_no_improve = float("inf"), 0
     for epoch in tqdm(
-        range(1, cfg.epochs + 1), desc="épocas", disable=trial is not None
+        range(1, cfg.epochs + 1), desc="epochs", disable=trial is not None
     ):
         train_loss = run_epoch(model, train_loader, criterion, device, optimizer)
         val_loss = run_epoch(model, val_loader, criterion, device)
         scheduler.step(val_loss)
         if trial is None:
             tqdm.write(
-                f"Época {epoch} | train {train_loss:.4f} | val {val_loss:.4f} | lr {optimizer.param_groups[0]['lr']:.1e}"
+                f"Epoch {epoch} | train {train_loss:.4f} | val {val_loss:.4f} | lr {optimizer.param_groups[0]['lr']:.1e}"
             )
 
         if val_loss < best_val:
@@ -146,7 +146,7 @@ def main():
     MODELS_DIR.mkdir(exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     best = train(hp, cfg, device)
-    print(f"Mejor val loss: {best:.4f}. Modelo en {cfg.out}")
+    print(f"Best val loss: {best:.4f}. Model in {cfg.out}")
 
 
 if __name__ == "__main__":

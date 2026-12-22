@@ -1,70 +1,79 @@
 # AGENTS.md
 
-Instrucciones para agentes de código (Claude Code, Codex, etc.) en este repo.
+Instructions for coding agents (Claude Code, Codex, etc.) in this repo.
 
-## Cómo colaboramos
+## How we collaborate
 
-Este proyecto es para **aprender a trabajar con LLMs programando yo**. El agente hace
-de compañero de pair programming y de mentor, no de autor del código de ML.
+This project is for **me to learn to work with LLMs by programming**. The agent is a pair
+programming partner and a mentor, not the author of the ML code.
 
-**Lo escribo yo** (el agente explica, propone el diseño, da pistas o pseudocódigo,
-señala errores y revisa, pero no lo implementa salvo que se lo pida explícitamente):
+**I write** (the agent explains, proposes the design, gives hints or pseudocode, points
+out mistakes and reviews, but does not implement it unless I explicitly ask):
 
-- Modelos, entrenamiento y fine-tuning (`rnn/`, `gpt2/`, futuros LoRA/DPO/GRPO).
-- Decodificación y generación con restricciones (`gpt2/constrained.py`, `LogitsProcessor`...).
-- Validador de reglas, base de conocimiento de lore y métricas (`lore/`, `eval/`).
-- Formato de serialización de las cartas (`data/format.py`).
+- Models, training and fine-tuning (`rnn/`, `gpt2/`, future LoRA/DPO/GRPO).
+- Decoding and constrained generation (`gpt2/constrained.py`, `LogitsProcessor`...).
+- Rule validator, lore knowledge base and metrics (`lore/`, `eval/`).
+- Card serialization format (`data/format.py`).
 
-**Lo puede hacer el agente** cuando se lo pida:
+**The agent can do**, when I ask:
 
-- Infraestructura: despliegue (HF Hub/Spaces), CI, Docker, empaquetado, `pyproject`.
-- Interfaz de la demo y render de cartas (HTML/CSS).
-- Tests, refactors mecánicos, scripts auxiliares, documentación.
+- Infrastructure: deployment (HF Hub/Spaces), CI, Docker, packaging, `pyproject`.
+- Demo interface and card rendering (HTML/CSS).
+- Tests, mechanical refactors, helper scripts, documentation.
 
-**En general:**
+**In general:**
 
-- Ante la duda de si algo es "mío" o "suyo", preguntar antes de escribir código.
-- Al explicar, ir al porqué (qué hace cada pieza del modelo, qué alternativa hay y qué
-  coste tiene) y apuntar a la documentación o el paper relevante.
-- Al revisar mi código, señalar bugs y mejoras con el motivo; no reescribirlo entero.
-- No lanzar entrenamientos largos ni búsquedas de hiperparámetros sin preguntar (GPU local).
-- Si existe `docs/plan.md` (local, fuera de git), leerlo para saber en qué iteración
-  estamos y actualizar la sección **Avance**/**Diario** al terminar algo.
+- Talk to me in Spanish; everything written to the repo is in English.
+- If unsure whether something is "mine" or "yours", ask before writing code.
+- When explaining, get to the why (what each part of the model does, what the alternatives
+  are and what they cost) and point to the relevant documentation or paper.
+- When reviewing my code, point out bugs and improvements with the reason; do not rewrite
+  it all.
+- Do not launch long trainings or hyperparameter searches without asking (local GPU).
+- If `docs/plan.md` exists (local, outside git), read it to know which iteration we are in
+  and update its **Avance**/**Diario** sections when something is finished.
 
-## El proyecto
+## The project
 
-Generador de cartas de Magic. Ver `README.md` para el detalle.
+Magic card generator. See `README.md` for the details.
 
-- **Idioma**: las cartas se generan en inglés (texto Oracle). El español es *legacy*:
-  funciona, pero todo lo nuevo (validador, métricas, mejoras) se hace solo en inglés.
-  Lo que depende del idioma va en `src/mtgforge/lang.py`, nunca escrito a mano por el código.
+- **Language**: cards are generated in English (Oracle text). Spanish is *legacy*: it
+  works, but everything new (validator, metrics, improvements) is English only.
+  Language-dependent terms go in `src/mtgforge/lang.py`, never hardcoded elsewhere.
 
-- `src/mtgforge/data/`: descarga de los bulk data de Scryfall (`scryfall.py`), dataset
-  procesado (`build.py`, una fila por `oracle_id`, split determinista) y serialización
-  con marcadores `<NAME> <COST> <TYPE> ... <END>` (`format.py`).
-- `src/mtgforge/rnn/`: RNN por caracteres para nombres.
-- `src/mtgforge/gpt2/`: fine-tuning de GPT-2 small (`openai-community/gpt2` en inglés),
-  generación y generación con restricciones.
-- Modelos en `models/`: `gpt2_cards_<lang>/` y `rnn_names_<lang>.pt`.
-- `src/mtgforge/hub.py`: publica el modelo en HF Hub (`AlexDopico/mtgforge-gpt2-cards-en`)
-  si mejora al publicado. Token en `MTGFORGE_HF_TOKEN` (en `~/.zshrc.local`). No publicar
-  con `--force` sin preguntar; con `--force` hay que dar `--notes` (van al changelog de la model card).
+- `src/mtgforge/data/`: download of Scryfall's bulk data (`scryfall.py`), processed
+  dataset (`build.py`, one row per `oracle_id`, deterministic split) and serialization
+  with markers `<NAME> <COST> <TYPE> ... <END>` (`format.py`).
+- `src/mtgforge/card.py`: `Card`, a card as an object.
+- `src/mtgforge/eval/`: structural validator (`validate.py`, run with `check.py`) and
+  metrics (`novelty.py`, `diversity.py`, `colorpie.py`, run with `metrics.py`). What the
+  metrics share is in `text.py`.
+- `src/mtgforge/rnn/`: character-level RNN for names.
+- `src/mtgforge/gpt2/`: fine-tuning of GPT-2 small (`openai-community/gpt2` for English),
+  generation and constrained generation.
+- Models in `models/`: `gpt2_cards_<lang>/` and `rnn_names_<lang>.pt`.
+- `src/mtgforge/hub.py`: publishes the model to HF Hub
+  (`AlexDopico/mtgforge-gpt2-cards-en`) if it beats the published one. Token in
+  `MTGFORGE_HF_TOKEN` (in `~/.zshrc.local`). Do not publish with `--force` without asking;
+  `--force` requires `--notes` (they go to the model card's changelog).
 - `app/streamlit_app.py`: demo.
-- `data/` y `models/` no están en git: se regeneran con los scripts.
+- `data/` and `models/` are not in git: they are regenerated with the scripts.
 
-## Comandos
+## Commands
 
 ```bash
 uv sync --all-groups
 uv run pytest
 uv run ruff check --fix && uv run ruff format
 uv run python -m mtgforge.gpt2.generate -n 5
+uv run python -m mtgforge.eval.metrics --generate 500
 uv run streamlit run app/streamlit_app.py
 ```
 
-## Convenciones
+## Conventions
 
-- Python con **uv** siempre (`uv add`, `uv run`); nada de pip global ni conda.
-- Código y nombres en inglés; comentarios, docstrings y documentación en español.
-- Commits en inglés con Conventional Commits (lo comprueba commitizen en pre-commit).
-- No commitear datos, modelos ni `docs/plan.md`.
+- Python always with **uv** (`uv add`, `uv run`); no global pip or conda.
+- Everything in the repo in English: code, names, comments, docstrings, messages and
+  documentation.
+- Commits in English with Conventional Commits (checked by commitizen in pre-commit).
+- Do not commit data, models or `docs/plan.md`.

@@ -1,9 +1,9 @@
-"""Normalización de texto y serialización de cartas a una secuencia para los modelos."""
+"""Text normalization and serialization of cards into a sequence for the models."""
 
 import re
 
-# Marcadores de campo. El orden de FIELDS es el orden en que se serializa la carta:
-# coste y tipo van antes del texto para que el texto quede condicionado por ellos.
+# Field markers. The order of FIELDS is the order in which the card is serialized: cost
+# and type go before the text so that the text is conditioned on them.
 START, END = "<START>", "<END>"
 FIELDS = {
     "name": "<NAME>",
@@ -17,17 +17,17 @@ FIELDS = {
 }
 SPECIAL_TOKENS = [START, END, *FIELDS.values()]
 
-# Las cartas se refieren a sí mismas por su nombre ("El Relámpago hace 3 puntos...").
-# Lo sustituimos por "~" (la convención de Scryfall) para que el modelo no tenga que
-# copiar el nombre y no se confunda con el marcador <NAME>.
+# Cards refer to themselves by name ("Lightning Bolt deals 3 damage..."). We replace it
+# with "~" (Scryfall's convention) so that the model does not have to copy the name and
+# does not confuse it with the <NAME> marker.
 SELF_REF = "~"
 
 _CHAR_MAP = str.maketrans(
     {
         " ": "\n",
-        "―": "—",  # raya horizontal -> raya
+        "―": "—",  # horizontal bar -> em dash
         "–": "—",
-        "−": "-",  # signo menos de los planeswalkers
+        "−": "-",  # minus sign on planeswalkers
         "«": '"',
         "»": '"',
         "“": '"',
@@ -47,9 +47,9 @@ def normalize(text: str | None) -> str:
     return text.strip()
 
 
-# Algunas impresiones en español vienen con las habilidades pegadas
-# ("Encantar criatura.La criatura encantada..."): falta el salto de línea.
-# El texto Oracle en inglés no tiene ese problema.
+# Some Spanish printings come with their abilities glued together
+# ("Encantar criatura.La criatura encantada..."): the line break is missing.
+# The English Oracle text does not have this problem.
 _GLUED_ABILITIES = re.compile(r"(?<=[a-záéíóúñ)])\.(?=[A-ZÁÉÍÓÚÑ¿¡{])")
 
 
@@ -59,22 +59,22 @@ def normalize_rules_text(text: str | None, fix_glued: bool = True) -> str:
 
 
 def normalize_type_line(text: str | None) -> str:
-    # Algunas impresiones usan un guion en lugar de la raya: "Criatura - Elfo".
+    # Some printings use a hyphen instead of the dash: "Criatura - Elfo".
     return re.sub(r"\s+-\s+", " — ", normalize(text))
 
 
 def short_name(name: str) -> str:
-    """Cómo se nombra a sí misma una carta en su texto.
+    """How a card refers to itself in its text.
 
-    Las legendarias con coma usan solo la primera parte: "Geralf, Visionary Stitcher"
-    se refiere a sí mismo como "Geralf". El resto, con el nombre completo.
+    Legendary cards with a comma use only the first part: "Geralf, Visionary Stitcher"
+    calls himself "Geralf". The rest use the full name.
     """
     short = name.split(",")[0].strip()
     return short if "," in name and len(short) > 2 else name
 
 
 def replace_self_references(text: str, name: str) -> str:
-    """Sustituye el nombre de la carta (y el nombre corto de legendarios) por "~"."""
+    """Replaces the card name (and the short name of legendary cards) with "~"."""
     if not name:
         return text
     text = text.replace(name, SELF_REF)
@@ -85,7 +85,7 @@ def replace_self_references(text: str, name: str) -> str:
 
 
 def card_fields(card: dict) -> dict[str, str]:
-    """Campos de una carta procesada (ver data/build.py), ya listos para serializar."""
+    """Fields of a processed card (see data/build.py), ready to be serialized."""
     pt = ""
     if card.get("power") or card.get("toughness"):
         pt = f"{card.get('power', '')}/{card.get('toughness', '')}"
@@ -115,7 +115,7 @@ _FIELD_RE = re.compile("(" + "|".join(re.escape(t) for t in SPECIAL_TOKENS) + ")
 
 
 def text_to_card(text: str) -> dict[str, str]:
-    """Inversa (tolerante) de card_to_text, para parsear lo que genera un modelo."""
+    """(Lenient) inverse of card_to_text, to parse what a model generates."""
     marker_to_key = {v: k for k, v in FIELDS.items()}
     card: dict[str, str] = {}
     key = None

@@ -1,4 +1,4 @@
-"""Especificación de eval/novelty.py (TDD: estos tests van primero)."""
+"""Specification of eval/novelty.py (TDD: these tests come first)."""
 
 import random
 import time
@@ -53,7 +53,7 @@ def test_jaccard():
     assert jaccard(set(), set()) == 0.0
 
 
-# --- Índice ---------------------------------------------------------------------
+# --- Index ----------------------------------------------------------------------
 
 
 def test_name_in_train(index):
@@ -98,7 +98,7 @@ def test_nearest_partial_overlap(index):
     card, sim = index.nearest(Card(text="~ deals 4 damage to any target."))
     assert card in (SHOCK, BOLT)
     # shingles: {~ deals 4, deals 4 damage, 4 damage to, damage to any, to any target}
-    # comparten 2 de 8 distintos en total
+    # they share 2 out of 8 distinct ones
     assert sim == pytest.approx(2 / 8)
 
 
@@ -108,7 +108,7 @@ def test_nearest_without_text_or_overlap(index):
 
 
 def test_nearest_is_fast():
-    """28k cartas en el train y cientos de consultas: nada de fuerza bruta."""
+    """28k train cards and hundreds of queries: no brute force."""
     rng = random.Random(0)
     vocab = [f"w{i}" for i in range(2000)]
     train = [
@@ -123,24 +123,26 @@ def test_nearest_is_fast():
     assert time.perf_counter() - start < 2.0
 
 
-# --- Informe --------------------------------------------------------------------
+# --- Report --------------------------------------------------------------------
 
 
 def test_novelty_report(index):
     cards = [
-        Card("Shock", "{R}", "Instant", text="~ deals 2 damage to any target."),  # todo
-        Card("Big Bear", "{1}{G}", "Creature — Bear", pt="2/2"),  # exacta, sin texto
+        Card(
+            "Shock", "{R}", "Instant", text="~ deals 2 damage to any target."
+        ),  # everything
+        Card("Big Bear", "{1}{G}", "Creature — Bear", pt="2/2"),  # exact, no text
         Card(
             "Zap", "{1}{R}", "Instant", text="Zap deals 3 damage to any target."
         ),  # 1.0
-        Card("Fresh", "{U}", "Instant", text="Shuffle your library."),  # nueva
+        Card("Fresh", "{U}", "Instant", text="Shuffle your library."),  # new
     ]
     report = novelty(cards, index, threshold=0.8, examples=2)
     assert report.total == 4
     assert report.name_copies == 1
     assert report.exact_copies == 2
     assert report.near_copies == 2
-    # media sobre las 3 con texto: (1.0 + 1.0 + 0.0) / 3
+    # mean over the 3 with text: (1.0 + 1.0 + 0.0) / 3
     assert report.mean_similarity == pytest.approx(2 / 3)
     assert len(report.examples) == 2
     assert {e[0] for e in report.examples} == {"Shock", "Zap"}

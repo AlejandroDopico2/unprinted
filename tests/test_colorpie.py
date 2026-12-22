@@ -1,4 +1,4 @@
-"""Especificación de eval/colorpie.py (TDD: estos tests van primero)."""
+"""Specification of eval/colorpie.py (TDD: these tests come first)."""
 
 import pytest
 
@@ -20,14 +20,14 @@ def spell(cost: str, text: str, name: str = "Test Card") -> Card:
     return Card(name, cost, "Instant", text=text)
 
 
-# Tabla hecha a mano para no depender de learn_pie en los tests de off_color.
+# Handmade table, so that the off_color tests do not depend on learn_pie.
 PIE = {
     "counter_spell": {"W": 0.04, "U": 0.90, "B": 0.02, "R": 0.02, "G": 0.02},
     "haste": {"W": 0.0, "U": 0.0, "B": 0.05, "R": 0.90, "G": 0.05},
 }
 
 
-# --- Diccionario y effects --------------------------------------------------------
+# --- Dictionary and effects -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_effects(text, expected):
         ("Flying, vigilance", {"flying", "vigilance"}),
         ("First strike, lifelink, haste", {"first_strike", "lifelink", "haste"}),
         ("Haste (This creature can attack as soon as it comes in.)", {"haste"}),
-        # Conceder o mencionar una keyword no es tenerla
+        # Granting or mentioning a keyword is not having it
         ("Target creature gains haste until end of turn.", set()),
         ("Creatures you control have flying.", set()),
     ],
@@ -96,8 +96,8 @@ def test_learn_pie_affinities_sum_one():
 
 
 def test_learn_pie_corrects_for_color_size():
-    # 1 de 4 rojas y 1 de 1 verdes tienen prisa: 0.25 frente a 1.0 -> 0.2 y 0.8.
-    # Contando a secas saldría 0.5 y 0.5.
+    # 1 of 4 red and 1 of 1 green cards have haste: 0.25 vs. 1.0 -> 0.2 and 0.8.
+    # Plain counting would give 0.5 and 0.5.
     cards = [spell("{R}", HASTE), *[spell("{R}", "")] * 3, spell("{G}", HASTE)]
     pie = learn_pie(cards, min_count=1)
     assert pie["haste"]["R"] == pytest.approx(0.2)
@@ -118,17 +118,17 @@ def test_learn_pie_drops_rare_effects():
     assert set(learn_pie(cards, min_count=3)) == {"counter_spell"}
 
 
-# --- is_evaluable y off_color -----------------------------------------------------
+# --- is_evaluable and off_color ---------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("card", "expected"),
     [
         (spell("{U}", COUNTER), True),
-        (spell("{G}", COUNTER), True),  # se puede juzgar, y se sale
-        (spell("{U}", ""), False),  # sin efectos
-        (spell("{U}", "Draw a card."), False),  # efecto que no está en PIE
-        (spell("{2}", COUNTER), False),  # incolora
+        (spell("{G}", COUNTER), True),  # it can be judged, and it is off-color
+        (spell("{U}", ""), False),  # no effects
+        (spell("{U}", "Draw a card."), False),  # effect that is not in PIE
+        (spell("{2}", COUNTER), False),  # colorless
         (Card("Land", "", "Land", text="Haste\n{T}: Add {G}."), False),
     ],
 )
@@ -142,12 +142,12 @@ def test_is_evaluable(card, expected):
         (spell("{U}", COUNTER), set()),
         (spell("{G}", COUNTER), {"counter_spell"}),
         (spell("{W}", f"{COUNTER}\n{HASTE}"), {"counter_spell", "haste"}),
-        (spell("{G}{U}", COUNTER), set()),  # el azul lo permite
-        (spell("{G}{W}", COUNTER), {"counter_spell"}),  # ninguno lo permite
-        (spell("{G}", HASTE), set()),  # justo en el umbral: no es menor
+        (spell("{G}{U}", COUNTER), set()),  # blue allows it
+        (spell("{G}{W}", COUNTER), {"counter_spell"}),  # neither allows it
+        (spell("{G}", HASTE), set()),  # right at the threshold: not below it
         (spell("{2}", COUNTER), set()),
         (Card("Land", "", "Land", text="Haste\n{T}: Add {W}."), set()),
-        # draw_cards no está en PIE: no se sabe de qué color es, así que no se juzga
+        # draw_cards is not in PIE: its color is unknown, so it is not judged
         (spell("{G}", f"{COUNTER}\nDraw a card."), {"counter_spell"}),
     ],
 )
@@ -155,7 +155,7 @@ def test_off_color(card, expected):
     assert off_color(card, PIE, threshold=0.05) == expected
 
 
-# --- Informe ----------------------------------------------------------------------
+# --- Report ----------------------------------------------------------------------
 
 
 def test_color_pie_report():
@@ -171,7 +171,7 @@ def test_color_pie_report():
     assert report.total == 6
     assert report.evaluated == 4
     assert report.off_color == 3
-    # Odd Pair: el verde permite la prisa, así que solo falla counter_spell
+    # Odd Pair: green allows haste, so only counter_spell fails
     assert report.by_effect == {"counter_spell": 3, "haste": 1}
     assert report.examples == [
         ("Odd Bear", "G", ["counter_spell"]),

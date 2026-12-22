@@ -1,1 +1,1 @@
-"""MTG Nameforge: generación de cartas de Magic en español."""
+"""MTG Nameforge: Magic: The Gathering card generation."""

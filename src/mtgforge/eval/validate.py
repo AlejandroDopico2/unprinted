@@ -1,8 +1,8 @@
-"""Validador de cartas: reglas que una carta bien hecha cumple siempre.
+"""Card validator: rules that a well-formed card always satisfies.
 
-    validate(Card.from_dict(text_to_card(texto))) -> list[Violation]
+    validate(Card.from_dict(text_to_card(text))) -> list[Violation]
 
-Para pasarlo por un split del dataset: uv run python -m mtgforge.eval.check
+To run it on a dataset split: uv run python -m mtgforge.eval.check
 """
 
 import re
@@ -16,32 +16,32 @@ from mtgforge.card import CARD_TYPES, Card
 class Violation:
     rule: str  # "structure.pt_without_creature"
     severity: str  # "hard" | "soft"
-    message: str  # para humanos: la demo lo enseñará
+    message: str  # for humans: the demo will show it
 
 
-Rule = Callable[[Card], Violation | None]  # una regla = una función pequeña
-RULES: list[Rule] = []  # un decorador @rule que las registre
+Rule = Callable[[Card], Violation | None]  # a rule = a small function
+RULES: list[Rule] = []  # decorator that registers the rules
 
-# Subtipos de artefactos que tienen F/R sin ser criaturas (se convierten en criatura
-# al tripularlos o al cargarlos).
+# Artifact subtypes that have P/T without being creatures (they become one when crewed
+# or charged).
 NONCREATURE_PT_SUBTYPES = {"Vehicle", "Spacecraft"}
 
-# Valores de fuerza/resistencia: "3", "-1", "*", "1+*", "*+1", "7-*".
+# Power/toughness values: "3", "-1", "*", "1+*", "*+1", "7-*".
 PT_VALUE = re.compile(r"-?\d+|\*|\d+[+-]\*|\*[+-]\d+")
 LOYALTY_VALUE = re.compile(r"\d+|X")
 
-# Símbolos de maná válidos en un coste (reglas completas, 107.4), sin llaves.
-# Los híbridos de dos colores solo existen en su orden canónico: {W/U}, nunca {U/W}.
+# Valid mana symbols in a cost (comprehensive rules, 107.4), without braces.
+# Two-color hybrids only exist in their canonical order: {W/U}, never {U/W}.
 COLORS = "WUBRG"
 HYBRID_PAIRS = {"W/U", "U/B", "B/R", "R/G", "G/W", "W/B", "U/R", "B/G", "R/W", "G/U"}
 COST_SYMBOLS = (
     set(COLORS)
     | {"C", "S", "X", "Y", "Z"}
     | HYBRID_PAIRS
-    | {f"{pair}/P" for pair in HYBRID_PAIRS}  # híbrido phyrexiano: {G/U/P}
-    | {f"{c}/P" for c in COLORS}  # phyrexiano: {B/P}
-    | {f"2/{c}" for c in COLORS}  # monohíbrido: {2/W}
-    | {f"C/{c}" for c in COLORS}  # híbrido incoloro: {C/W}
+    | {f"{pair}/P" for pair in HYBRID_PAIRS}  # Phyrexian hybrid: {G/U/P}
+    | {f"{c}/P" for c in COLORS}  # Phyrexian: {B/P}
+    | {f"2/{c}" for c in COLORS}  # monocolored hybrid: {2/W}
+    | {f"C/{c}" for c in COLORS}  # colorless hybrid: {C/W}
 )
 
 
@@ -128,7 +128,7 @@ def land_with_cost(card: Card) -> Violation | None:
 
 @rule
 def missing_type(card: Card) -> Violation | None:
-    # Una generación cortada antes de <TYPE>, o una línea de tipo solo con subtipos.
+    # A generation cut off before <TYPE>, or a type line with only subtypes.
     if not card.types:
         return Violation(
             rule="structure.missing_type",
@@ -180,15 +180,15 @@ def malformed_loyalty(card: Card) -> Violation | None:
 
 
 def cost_problem(cost: str) -> str | None:
-    """Qué falla en un coste de maná, o None si está bien formado."""
+    """What is wrong with a mana cost, or None if it is well formed."""
     if re.sub(r"\{[^}]*\}", "", cost):
         return "text outside mana symbols"
     symbols = re.findall(r"\{([^}]*)\}", cost)
     invalid = [s for s in symbols if s not in COST_SYMBOLS and not s.isdigit()]
     if invalid:
         return "invalid symbol " + ", ".join(f"{{{s}}}" for s in invalid)
-    # Orden: primero X/Y/Z, luego un único genérico, luego el resto ({X}{2}{R}{R}).
-    # El orden de los colores no se comprueba: no es WUBRG estricto ({R}{W} en Boros).
+    # Order: X/Y/Z first, then a single generic one, then the rest ({X}{2}{R}{R}).
+    # The order of the colors is not checked: it is not strict WUBRG ({R}{W} in Boros).
     rank = [0 if s in "XYZ" else 1 if s.isdigit() else 2 for s in symbols]
     if rank != sorted(rank):
         return "X and generic mana must come first"
@@ -217,7 +217,7 @@ def validate(card: Card) -> list[Violation]:
 
 
 if __name__ == "__main__":
-    # El informe por regla está en check.py (para no cargar el pipeline de datos aquí).
+    # The per-rule report is in check.py (so the data pipeline is not loaded here).
     from mtgforge.eval.check import main
 
     main()

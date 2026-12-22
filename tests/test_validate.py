@@ -3,7 +3,7 @@ import pytest
 from mtgforge.card import Card
 from mtgforge.eval.validate import RULES, Violation, cost_problem, validate
 
-# --- Cartas reales que no deben dar ninguna infracción hard -------------------------
+# --- Real cards that must not have any hard violation -------------------------------
 
 BEARS = Card(
     name="Grizzly Bears", mana_cost="{1}{G}", type_line="Creature — Bear", pt="2/2"
@@ -41,7 +41,7 @@ TARMOGOYF = Card(
 DRYAD_ARBOR = Card(
     name="Dryad Arbor", type_line="Land Creature — Forest Dryad", pt="1/1"
 )
-# Sin coste de verdad: se juega con suspend. Es legal, por eso la regla es soft.
+# Truly no cost: it is cast with suspend. It is legal, hence the soft rule.
 ANCESTRAL_VISION = Card(
     name="Ancestral Vision",
     type_line="Sorcery",
@@ -65,7 +65,7 @@ def test_real_cards_are_valid(card):
 
 
 def test_land_creature_has_pt_and_no_cost():
-    # Dryad Arbor es tierra y criatura: F/R sí, coste no. No debe saltar nada.
+    # Dryad Arbor is a land and a creature: P/T yes, cost no. Nothing should fire.
     assert validate(DRYAD_ARBOR) == []
 
 
@@ -74,7 +74,7 @@ def test_card_without_cost_is_only_soft():
     assert hard_rules_of(ANCESTRAL_VISION) == []
 
 
-# --- Una carta rota por regla -------------------------------------------------------
+# --- One broken card per rule -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -106,7 +106,7 @@ def test_card_without_cost_is_only_soft():
             "structure.land_with_cost",
         ),
         (
-            # {0} también es un coste: una tierra no puede tenerlo.
+            # {0} is a cost too: a land cannot have it.
             Card(name="Free Island", mana_cost="{0}", type_line="Land"),
             "structure.land_with_cost",
         ),
@@ -157,7 +157,7 @@ def test_messages_include_the_offending_data():
     assert "{2}" in v.message
 
 
-# --- Contrato del registro de reglas ------------------------------------------------
+# --- Contract of the rule registry --------------------------------------------------
 
 
 def test_rules_are_registered_with_unique_ids_and_valid_severity():
@@ -175,13 +175,13 @@ def test_rules_are_registered_with_unique_ids_and_valid_severity():
         Card(type_line="Instant", mana_cost="{Q}"),
     ]
     seen = {v.rule: v for card in broken for v in validate(card)}
-    assert len(seen) == len(RULES), "cada regla debería dispararse con alguna carta"
+    assert len(seen) == len(RULES), "every rule should fire on some card"
     assert all(v.rule.startswith("structure.") for v in seen.values())
     assert all(v.severity in {"hard", "soft"} for v in seen.values())
 
 
 def test_violation_is_hashable():
-    # Para poder contarlas con Counter y meterlas en sets en las métricas.
+    # So that metrics can count them with Counter and put them in sets.
     v = Violation("structure.x", "hard", "msg")
     assert len({v, Violation("structure.x", "hard", "msg")}) == 1
 
@@ -219,7 +219,7 @@ def test_valid_costs(cost):
         ("2", "text outside"),
         ("{Q}", "invalid symbol {Q}"),
         ("{}", "invalid symbol {}"),
-        ("{U/W}", "invalid symbol {U/W}"),  # orden no canónico: es {W/U}
+        ("{U/W}", "invalid symbol {U/W}"),  # non-canonical order: it is {W/U}
         ("{R/R}", "invalid symbol"),
         ("{R}{2}", "must come first"),
         ("{2}{X}{R}", "must come first"),
@@ -231,7 +231,7 @@ def test_malformed_costs(cost, problem):
     assert problem in (cost_problem(cost) or "")
 
 
-# --- Casos de generaciones truncadas o raras -----------------------------------------
+# --- Truncated or odd generations ----------------------------------------------------
 
 
 def test_spacecraft_with_pt_is_valid():
@@ -246,14 +246,14 @@ def test_spacecraft_with_pt_is_valid():
 
 
 def test_card_without_type_is_hard():
-    # Una generación cortada antes de <TYPE>.
+    # A generation cut off before <TYPE>.
     assert hard_rules_of(Card(name="Dragon", mana_cost="{4}{R}")) == [
         "structure.missing_type"
     ]
 
 
 def test_malformed_pt_is_hard():
-    # "3" no es una F/R válida: card.pt tiene algo pero card.power es None.
+    # "3" is not a valid P/T: card.pt has something but card.power is None.
     bad = Card(name="X", mana_cost="{2}", type_line="Creature — Elf", pt="3")
     assert hard_rules_of(bad) == ["structure.malformed_pt"]
 
@@ -266,8 +266,8 @@ def test_check_report_counts_and_formats():
     )
     assert (report.total, report.with_hard, report.with_any) == (4, 1, 2)
     text = report.format()
-    assert "t · 4 cartas" in text and "25.00 %" in text
-    # Las hard van antes que las soft.
+    assert "t · 4 cards" in text and "25.00 %" in text
+    # Hard ones go before soft ones.
     assert text.index("structure.land_with_cost") < text.index(
         "structure.nonland_without_cost"
     )
@@ -285,8 +285,8 @@ def test_check_cli_sources():
         None,
     )
     for bad in (
-        ["--split", "test", "--generate", "10"],  # dos fuentes a la vez
-        ["--temperature", "1.0"],  # opción de generación sin --generate
+        ["--split", "test", "--generate", "10"],  # two sources at once
+        ["--temperature", "1.0"],  # generation option without --generate
         ["--generate", "0"],
     ):
         with pytest.raises(SystemExit):
@@ -300,7 +300,7 @@ def test_card_from_generated_text():
     card = card_from_text(text)
     assert card.name == "Shock" and card.types == {"Instant"}
     assert card.text == "Shock deals 2 damage to any target."
-    # Truncada: no peta, y el validador la marca.
+    # Truncated: it does not crash, and the validator flags it.
     assert validate(card_from_text("<START> <NAME> Dragon <COST> {4}{R}")) != []
 
 

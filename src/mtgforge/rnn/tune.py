@@ -1,4 +1,4 @@
-"""Búsqueda de hiperparámetros de la RNN con Optuna (pruebas secuenciales en una GPU)."""
+"""Hyperparameter search for the RNN with Optuna (sequential trials on one GPU)."""
 
 import argparse
 import json
@@ -35,7 +35,7 @@ def main():
     )
     study.optimize(objective, n_trials=args.trials)
 
-    print("Mejores hiperparámetros:", study.best_params)
+    print("Best hyperparameters:", study.best_params)
     MODELS_DIR.mkdir(exist_ok=True)
     (MODELS_DIR / "rnn_best_params.json").write_text(
         json.dumps(study.best_params, indent=2)

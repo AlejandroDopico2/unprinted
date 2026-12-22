@@ -1,17 +1,16 @@
-"""Generación de cartas con restricciones opcionales (nombre, colores, tipo, rareza...).
+"""Card generation with optional constraints (name, colors, type, rarity...).
 
-Funciona en cualquier idioma de mtgforge.lang (el de las cartas que genera el modelo).
+Works in any language of mtgforge.lang (that of the cards the model generates).
 
-GPT-2 genera de izquierda a derecha y los campos van en orden fijo (nombre, coste,
-tipo, texto, rareza), así que no basta con ponerle un prefijo. Se combinan dos
-estrategias:
+GPT-2 generates from left to right and the fields have a fixed order (name, cost, type,
+text, rarity), so a prefix is not enough. Two strategies are combined:
 
-1. Muestreo libre + filtrado: se generan cartas completas por lotes y se quedan las
-   que cumplen las restricciones. Son las más coherentes, porque el modelo escribe el
-   nombre "sabiendo" el resto de la carta.
-2. Generación forzada campo a campo, si el filtrado no da suficientes: en cada campo
-   se inserta lo que pide el usuario (o se elige entre varios candidatos uno que
-   cumpla) y el modelo continúa a partir de ahí.
+1. Free sampling + filtering: whole cards are generated in batches and those that
+   satisfy the constraints are kept. They are the most coherent ones, because the model
+   writes the name "knowing" the rest of the card.
+2. Forced generation field by field, if filtering does not yield enough: in each field
+   we insert what the user asks for (or pick one of several candidates that satisfies
+   it) and the model continues from there.
 """
 
 import random
@@ -28,7 +27,7 @@ _SYMBOL = re.compile(r"\{([^}]+)\}")
 
 
 def cost_colors(cost: str) -> set[str]:
-    """Colores de un coste de maná, incluidos los híbridos ({G/W} -> {G, W})."""
+    """Colors of a mana cost, including hybrids ({G/W} -> {G, W})."""
     return {
         c for sym in _SYMBOL.findall(cost) for c in sym.split("/") if c in COLOR_ORDER
     }
@@ -46,12 +45,12 @@ def mana_value(cost: str) -> int:
 
 
 def card_types(lang: str = DEFAULT_LANG) -> list[str]:
-    """Tipos de carta en el idioma `lang`, para elegir en la demo."""
+    """Card types in the language `lang`, to choose from in the demo."""
     return list(get_language(lang).card_types.values())
 
 
 def land_colors(text: str, lang: str = DEFAULT_LANG) -> set[str]:
-    """Colores del maná que produce una tierra ("{T}: Add {R} or {G}.")."""
+    """Colors of the mana a land produces ("{T}: Add {R} or {G}.")."""
     clauses = get_language(lang).add_mana.findall(text)
     return {c for clause in clauses for c in cost_colors(clause)}
 
@@ -69,13 +68,13 @@ def is_land(type_line: str, lang: str = DEFAULT_LANG) -> bool:
 @dataclass
 class CardConstraints:
     name: str = ""
-    # None = cualquier color; set() = incolora.
+    # None = any color; set() = colorless.
     colors: set[str] | None = None
     mana_value: int | None = None
     card_type: str = ""
     subtype: str = ""
     rarity: str = ""
-    # Idioma de las cartas: el de card_type, subtype y el texto generado.
+    # Language of the cards: that of card_type, subtype and the generated text.
     lang: str = DEFAULT_LANG
 
     def __post_init__(self):
@@ -101,7 +100,7 @@ class CardConstraints:
         if not card.get("name") or not card.get("type_line"):
             return False
         if is_land(card["type_line"], self.lang):
-            # Las tierras no tienen coste: su color es el del maná que producen.
+            # Lands have no cost: their color is that of the mana they produce.
             colors_ok = (
                 self.colors is None
                 or land_colors(card.get("text", ""), self.lang) == self.colors
@@ -117,7 +116,7 @@ class CardConstraints:
         )
 
     def fallback_cost(self) -> str:
-        """Un coste que cumple las restricciones, por si el modelo no propone ninguno."""
+        """A cost that satisfies the constraints, in case the model does not propose one."""
         colors = [c for c in COLOR_ORDER if c in (self.colors or set())]
         if self.mana_value is not None:
             target = self.mana_value
@@ -137,8 +136,8 @@ class GeneratedCard:
 
 class ConstrainedGenerator:
     def __init__(self, model, tokenizer, batch_size=64, max_rounds=8):
-        """batch_size y max_rounds fijan cuántas cartas libres se generan como mucho
-        antes de pasar al modo forzado (en CPU conviene bajarlos)."""
+        """batch_size and max_rounds set the maximum number of free cards generated
+        before falling back to forced mode (lower them on CPU)."""
         self.model = model
         self.tokenizer = tokenizer
         self.batch_size = batch_size
@@ -148,9 +147,9 @@ class ConstrainedGenerator:
         }
 
     def _sample(self, prompt, n, temperature, stops, max_new_tokens=256):
-        """Continúa `prompt` n veces hasta uno de los marcadores `stops`.
+        """Continues `prompt` n times until one of the `stops` markers.
 
-        Devuelve pares (texto generado sin el marcador final, marcador o None).
+        Returns pairs (generated text without the final marker, marker or None).
         """
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
         outputs = self.model.generate(
@@ -183,8 +182,8 @@ class ConstrainedGenerator:
         max_rounds = max_rounds or self.max_rounds
         prefix = START
         if constraints.name:
-            # Se cierra el campo con el marcador siguiente para que el modelo no
-            # alargue el nombre. Las tierras no tienen coste: pasan directamente al tipo.
+            # The field is closed with the next marker so that the model does not
+            # extend the name. Lands have no cost: they go straight to the type.
             next_field = "type_line" if constraints.wants_land() else "mana_cost"
             prefix += f" {FIELDS['name']} {constraints.name} {FIELDS[next_field]}"
         accepted: dict[str, GeneratedCard] = {}
@@ -223,8 +222,8 @@ class ConstrainedGenerator:
             if constraints.subtype:
                 text += f" — {constraints.subtype}"
 
-        # Resto de la carta: varias continuaciones y nos quedamos con una que cumpla
-        # todo (p. ej. que una tierra produzca los colores pedidos).
+        # Rest of the card: several continuations, and we keep one that satisfies
+        # everything (e.g. that a land produces the requested colors).
         if constraints.rarity:
             stops = [FIELDS["rarity"], END]
             ending = f" {FIELDS['rarity']} {constraints.rarity} {END}"
@@ -241,7 +240,7 @@ class ConstrainedGenerator:
 
     def generate(self, constraints: CardConstraints, n=3, temperature=0.8):
         if constraints.is_empty():
-            # Sin restricciones casi todas valen: basta con lotes pequeños.
+            # Without constraints almost all are valid: small batches are enough.
             cards = self.sample_free(constraints, temperature, n, n + 2, max_rounds=3)
         else:
             cards = self.sample_free(constraints, temperature, n)

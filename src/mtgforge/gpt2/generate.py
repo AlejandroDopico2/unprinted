@@ -1,7 +1,7 @@
-"""Genera cartas completas con el GPT-2 afinado.
+"""Generates whole cards with the fine-tuned GPT-2.
 
-Se puede fijar el principio de la carta, p. ej.:
-    python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Dragón del abismo <COST> {4}{B}{R}"
+The beginning of the card can be fixed, e.g.:
+    python -m mtgforge.gpt2.generate --prompt "<START> <NAME> Abyssal Dragon <COST> {4}{B}{R}"
 """
 
 import argparse
@@ -50,9 +50,7 @@ def main():
     parser.add_argument("--prompt", default=START)
     parser.add_argument("-n", type=int, default=5)
     parser.add_argument("--temperature", type=float, default=0.8)
-    parser.add_argument(
-        "--raw", action="store_true", help="Muestra la secuencia tal cual"
-    )
+    parser.add_argument("--raw", action="store_true", help="Show the sequence as is")
     args = parser.parse_args()
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)

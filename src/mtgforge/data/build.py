@@ -1,14 +1,14 @@
-"""Construye el dataset de cartas en un idioma a partir de los bulk data de Scryfall.
+"""Builds the card dataset for one language from Scryfall's bulk data.
 
-- Una fila por carta única (oracle_id), quedándose con la impresión más reciente que
-  tenga nombre, tipo y texto traducidos (las más recientes usan la redacción moderna).
-- Solo cartas de una cara por ahora: las de dos caras vienen con los textos de ambas
-  caras mezclados en los datos en español.
-- La rareza es la de la primera impresión (en cualquier idioma): las reimpresiones
-  recientes (The List, Secret Lair...) suelen cambiarla. Lightning Bolt es común, no rara.
-- Split train/val/test determinista por oracle_id, estable entre reconstrucciones.
+- One row per unique card (oracle_id), keeping the most recent printing that has its
+  name, type and text translated (the most recent ones use the modern wording).
+- Single-faced cards only for now: double-faced ones come with the text of both faces
+  mixed up in the Spanish data.
+- The rarity is that of the first printing (in any language): recent reprints (The List,
+  Secret Lair...) often change it. Lightning Bolt is common, not rare.
+- Deterministic train/val/test split by oracle_id, stable across rebuilds.
 
-Salida: data/processed/cards_<lang>.jsonl y names_<lang>.txt
+Output: data/processed/cards_<lang>.jsonl and names_<lang>.txt
 """
 
 import argparse
@@ -23,7 +23,7 @@ from mtgforge.data.format import normalize, normalize_rules_text, normalize_type
 from mtgforge.data.scryfall import bulk_path, iter_cards
 from mtgforge.paths import PROCESSED_DIR
 
-# Layouts que no son cartas de juego normales o que tienen varias caras.
+# Layouts that are not regular game cards or that have several faces.
 EXCLUDED_LAYOUTS = {
     "planar",
     "scheme",
@@ -35,10 +35,10 @@ EXCLUDED_LAYOUTS = {
     "meld",
 }
 EXCLUDED_SET_TYPES = {"token", "memorabilia", "funny", "minigame", "alchemy"}
-# Cartas de playtest de broma: también salen en sets normales (Mystery Booster 2) y de
-# promos, así que no basta con filtrar por tipo de set.
+# Joke playtest cards: they also appear in regular sets (Mystery Booster 2) and promo
+# sets, so filtering by set type is not enough.
 EXCLUDED_PROMO_TYPES = {"playtest"}
-# Productos que no son cartas de juego (fichas de ayuda, hojas de pegatinas...).
+# Products that are not game cards (reminder cards, sticker sheets...).
 EXCLUDED_TYPE_LINES = {"Card", "Stickers"}
 
 SPLITS = (("train", 0.90), ("val", 0.95), ("test", 1.0))
@@ -71,7 +71,7 @@ def is_complete(card: dict, lang: str) -> bool:
 
 
 def counts_for_rarity(card: dict) -> bool:
-    """Impresiones que cuentan para la rareza original: en papel, sin promos."""
+    """Printings that count for the original rarity: on paper, excluding promos."""
     return (
         bool(card.get("oracle_id"))
         and card.get("rarity") in RARITIES
@@ -113,13 +113,13 @@ def to_record(
         "layout": card["layout"],
         "set": card["set"],
         "released_at": card["released_at"],
-        # Versión en inglés (Oracle), útil para modelos bilingües y para los prompts de imagen.
+        # English version (Oracle), useful for bilingual models and for image prompts.
         "name_en": oracle["name"],
         "type_line_en": oracle.get("type_line", ""),
         "oracle_text_en": normalize_rules_text(
             oracle.get("oracle_text"), fix_glued=False
         ),
-        # Ilustración, para el dataset de imágenes.
+        # Illustration, for the image dataset.
         "illustration_id": card.get("illustration_id"),
         "artist": card.get("artist"),
         "art_crop": art.get("art_crop"),
@@ -135,10 +135,10 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
 
     best: dict[str, dict] = {}
     seen_oracle: set[str] = set()
-    # oracle_id -> (fecha, rareza) de la primera impresión.
+    # oracle_id -> (date, rarity) of the first printing.
     first: dict[str, tuple[str, str]] = {}
     for card in tqdm(
-        iter_cards(bulk_path("all_cards")), desc=f"all_cards ({lang})", unit=" cartas"
+        iter_cards(bulk_path("all_cards")), desc=f"all_cards ({lang})", unit=" cards"
     ):
         if counts_for_rarity(card):
             oid, date = card["oracle_id"], card["released_at"]
@@ -172,11 +172,11 @@ def build(lang: str, out_dir: Path = PROCESSED_DIR) -> list[dict]:
     )
 
     print(
-        f"Cartas únicas en '{lang}': {len(seen_oracle)}; con datos completos: {len(records)}"
+        f"Unique cards in '{lang}': {len(seen_oracle)}; with complete data: {len(records)}"
     )
     print("Splits:", dict(Counter(r["split"] for r in records)))
-    print("Rarezas:", dict(Counter(r["rarity"] for r in records)))
-    print(f"Guardado en {cards_path} y {names_path}")
+    print("Rarities:", dict(Counter(r["rarity"] for r in records)))
+    print(f"Saved to {cards_path} and {names_path}")
     return records
 
 

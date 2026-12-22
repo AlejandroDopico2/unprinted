@@ -1,16 +1,17 @@
-"""Publica un modelo de cartas en Hugging Face Hub si mejora al publicado.
+"""Publishes a card model to Hugging Face Hub if it beats the published one.
 
     uv run python -m mtgforge.hub --model models/gpt2_cards_en --dry-run
     uv run python -m mtgforge.hub --model models/gpt2_cards_en
 
-1. Evalúa el modelo local en el split val (val loss media por token).
-2. Lee `mtgforge.json` del repo del Hub: métricas y huella del dataset del modelo publicado.
-3. Solo compara si son comparables: mismo modelo base (tokenizador) y mismo split val
-   (huella). Si no, hace falta --force.
-4. Si mejora, sube los pesos en fp16 con una model card y crea el tag vN.
+1. Evaluates the local model on the val split (mean val loss per token).
+2. Reads `mtgforge.json` from the Hub repo: metrics and dataset fingerprint of the
+   published model.
+3. Only compares them if they are comparable: same base model (tokenizer) and same val
+   split (fingerprint). Otherwise, --force is needed.
+4. If it is better, uploads the fp16 weights with a model card and creates the vN tag.
 
-El token sale de la variable de entorno MTGFORGE_HF_TOKEN (permiso para crear repos y
-escribir en los creados por él). Leer el repo público no necesita token.
+The token comes from the MTGFORGE_HF_TOKEN environment variable (permission to create
+repos and write to the ones it created). Reading the public repo needs no token.
 """
 
 import argparse
@@ -29,12 +30,12 @@ from mtgforge.data.format import card_to_text
 HF_USER = "AlexDopico"
 TOKEN_ENV = "MTGFORGE_HF_TOKEN"
 META_FILE = "mtgforge.json"
-# Mejora mínima de val loss para publicar: por debajo es ruido.
+# Minimum val loss improvement to publish: below this, it is noise.
 MIN_DELTA = 0.002
 
 
 def write_local_meta(model_dir, lang: str, base_model: str):
-    """mtgforge.json junto a los pesos locales: idioma y modelo base."""
+    """mtgforge.json next to the local weights: language and base model."""
     meta = {"lang": lang, "base_model": base_model}
     (Path(model_dir) / META_FILE).write_text(json.dumps(meta, indent=2) + "\n")
 
@@ -43,7 +44,7 @@ def read_local_meta(model_dir) -> dict:
     path = Path(model_dir) / META_FILE
     if not path.exists():
         raise SystemExit(
-            f"Falta {path}: ¿es un modelo entrenado con mtgforge.gpt2.train?"
+            f"{path} is missing: is this a model trained with mtgforge.gpt2.train?"
         )
     return json.loads(path.read_text())
 
@@ -54,7 +55,7 @@ def default_repo(lang: str) -> str:
 
 @dataclass
 class ModelMeta:
-    """Lo que se guarda en mtgforge.json del Hub junto a los pesos."""
+    """What is stored in the Hub's mtgforge.json next to the weights."""
 
     lang: str
     base_model: str
@@ -64,13 +65,13 @@ class ModelMeta:
     version: int = 0
     git_commit: str = ""
     published_at: str = ""
-    # Qué cambia en esta versión, y el historial de todas (la más reciente, la última).
+    # What changes in this version, and the history of all of them (most recent last).
     notes: str = ""
     changelog: list[dict] = field(default_factory=list)
 
     @classmethod
     def from_json(cls, data: dict) -> "ModelMeta":
-        """Tolera campos que falten (versiones antiguas) o sobren (versiones futuras)."""
+        """Tolerates missing fields (old versions) and extra ones (future versions)."""
         names = {f.name for f in fields(cls)}
         return cls(**{k: v for k, v in data.items() if k in names})
 
@@ -87,10 +88,10 @@ def changelog_entry(meta: ModelMeta) -> dict:
 
 
 def build_changelog(local: ModelMeta, remote: ModelMeta | None) -> list[dict]:
-    """Historial del publicado más la entrada de `local`.
+    """History of the published model plus the entry of `local`.
 
-    Las versiones publicadas antes de que existiera el changelog no lo traen:
-    se reconstruye su entrada con sus propios metadatos.
+    Versions published before the changelog existed do not have it: their entry is
+    rebuilt from their own metadata.
     """
     history = list(remote.changelog) if remote else []
     if remote and not any(e["version"] == remote.version for e in history):
@@ -101,8 +102,8 @@ def build_changelog(local: ModelMeta, remote: ModelMeta | None) -> list[dict]:
 
 
 def dataset_fingerprint(lang: str) -> str:
-    """Huella del split val: si cambia (p. ej. datos nuevos de Scryfall), las val loss
-    de dos modelos ya no son comparables."""
+    """Fingerprint of the val split: if it changes (e.g. new Scryfall data), the val
+    losses of two models are no longer comparable."""
     texts = sorted(card_to_text(c) for c in load_cards(lang, "val"))
     return hashlib.sha256("\n".join(texts).encode()).hexdigest()[:16]
 
@@ -117,34 +118,36 @@ def decide(
     local: ModelMeta, remote: ModelMeta | None, force=False, min_delta=MIN_DELTA
 ) -> Decision:
     if remote is None:
-        return Decision(True, "no hay ningún modelo publicado")
+        return Decision(True, "there is no published model")
     delta = remote.val_loss - local.val_loss
-    comparison = f"val loss {local.val_loss:.4f} frente a {remote.val_loss:.4f} (v{remote.version})"
+    comparison = (
+        f"val loss {local.val_loss:.4f} vs. {remote.val_loss:.4f} (v{remote.version})"
+    )
     comparable = (
         local.base_model == remote.base_model
         and local.dataset_fingerprint == remote.dataset_fingerprint
     )
     if not comparable:
         why = (
-            "otro modelo base"
+            "different base model"
             if local.base_model != remote.base_model
-            else "otro split val (datos reconstruidos)"
+            else "different val split (rebuilt data)"
         )
         if force:
-            return Decision(True, f"no comparable ({why}), pero con --force")
-        return Decision(False, f"no comparable ({why}); usa --force para publicar")
+            return Decision(True, f"not comparable ({why}), but using --force")
+        return Decision(False, f"not comparable ({why}); use --force to publish")
     if delta >= min_delta:
-        return Decision(True, f"mejora: {comparison}")
+        return Decision(True, f"improvement: {comparison}")
     if force:
-        return Decision(True, f"no mejora ({comparison}), pero con --force")
+        return Decision(True, f"no improvement ({comparison}), but using --force")
     return Decision(
-        False, f"no mejora lo suficiente: {comparison}, delta mínimo {min_delta}"
+        False, f"not enough improvement: {comparison}, minimum delta {min_delta}"
     )
 
 
 def changelog_table(changelog: list[dict]) -> str:
-    """Tabla markdown, la versión más reciente arriba. La val loss solo es comparable
-    entre versiones evaluadas sobre el mismo split val (misma huella)."""
+    """Markdown table, most recent version first. The val loss is only comparable
+    between versions evaluated on the same val split (same fingerprint)."""
     if not changelog:
         return "No previous versions."
     rows = ["| Version | Date | Val loss | Notes |", "|---|---|---|---|"]
@@ -232,11 +235,11 @@ and code, not Wizards of the Coast's content.
 """
 
 
-# --- Lo que necesita torch y la red ---------------------------------------------
+# --- What needs torch and the network -------------------------------------------
 
 
 def evaluate_val_loss(model_dir: str, lang: str, batch_size: int = 32) -> float:
-    """Val loss media por token (los tokens de padding no cuentan)."""
+    """Mean val loss per token (padding tokens do not count)."""
     import torch
     from transformers import (
         AutoModelForCausalLM,
@@ -274,12 +277,12 @@ def evaluate_val_loss(model_dir: str, lang: str, batch_size: int = 32) -> float:
 
 
 def fetch_remote_meta(repo_id: str, token: str | None) -> ModelMeta | None:
-    """Metadatos del modelo publicado, o None si todavía no hay ninguno."""
+    """Metadata of the published model, or None if there is none yet."""
     from huggingface_hub import HfApi, hf_hub_download
 
     if not HfApi(token=token).file_exists(repo_id, META_FILE):
         return None
-    # Sin revisión fija, hf_hub_download resuelve siempre el último commit de main.
+    # Without a fixed revision, hf_hub_download always resolves the last commit of main.
     path = hf_hub_download(repo_id, META_FILE, token=token)
     return ModelMeta.from_json(json.loads(Path(path).read_text()))
 
@@ -298,7 +301,7 @@ def git_commit() -> str:
 
 
 def upload(model_dir: str, meta: ModelMeta, repo_id: str, token: str) -> str:
-    """Sube los pesos en fp16, la model card y mtgforge.json, y crea el tag vN."""
+    """Uploads the fp16 weights, the model card and mtgforge.json, and creates the vN tag."""
     import torch
     from huggingface_hub import HfApi
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -330,21 +333,21 @@ def publish(
     min_delta: float = MIN_DELTA,
     notes: str = "",
 ) -> bool:
-    """Publica `model_dir` si mejora al del Hub. Devuelve si lo ha publicado.
+    """Publishes `model_dir` if it beats the one on the Hub. Returns whether it did.
 
-    `notes` explica qué cambia en esta versión: va al changelog de la model card y a la
-    descripción del commit en el Hub. Es obligatorio con --force.
+    `notes` explains what changes in this version: it goes to the changelog of the model
+    card and to the commit description on the Hub. Required with --force.
     """
     if force and not notes.strip():
-        raise SystemExit("Con --force hay que explicar el motivo con --notes")
+        raise SystemExit("--force needs an explanation in --notes")
     local_meta = read_local_meta(model_dir)
     lang, base_model = local_meta["lang"], local_meta["base_model"]
     repo_id = repo_id or default_repo(lang)
     token = os.environ.get(TOKEN_ENV)
     if not token and not dry_run:
-        raise SystemExit(f"Falta el token: define {TOKEN_ENV} (o usa --dry-run)")
+        raise SystemExit(f"Missing token: set {TOKEN_ENV} (or use --dry-run)")
 
-    print(f"Evaluando {model_dir} en el split val ({lang})...")
+    print(f"Evaluating {model_dir} on the val split ({lang})...")
     local = ModelMeta(
         lang=lang,
         base_model=base_model,
@@ -364,11 +367,11 @@ def publish(
     local.notes = notes.strip()
     local.changelog = build_changelog(local, remote)
     if dry_run:
-        print(f"[dry-run] Se publicaría como v{local.version}:")
+        print(f"[dry-run] It would be published as v{local.version}:")
         print(json.dumps(asdict(local), indent=2))
         return False
     url = upload(model_dir, local, repo_id, token)
-    print(f"Publicado v{local.version}: {url}")
+    print(f"Published v{local.version}: {url}")
     return True
 
 
@@ -377,18 +380,18 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--model", default="models/gpt2_cards_en")
+    parser.add_argument("--repo", help="Default: AlexDopico/mtgforge-gpt2-cards-<lang>")
     parser.add_argument(
-        "--repo", help="Por defecto, AlexDopico/mtgforge-gpt2-cards-<lang>"
+        "--force", action="store_true", help="Publish even if it does not improve"
     )
-    parser.add_argument("--force", action="store_true", help="Publica aunque no mejore")
     parser.add_argument(
-        "--dry-run", action="store_true", help="Evalúa y compara, sin subir"
+        "--dry-run", action="store_true", help="Evaluate and compare, without uploading"
     )
     parser.add_argument("--min-delta", type=float, default=MIN_DELTA)
     parser.add_argument(
         "--notes",
         default="",
-        help="Qué cambia en esta versión (obligatorio con --force)",
+        help="What changes in this version (required with --force)",
     )
     args = parser.parse_args()
     publish(args.model, args.repo, args.force, args.dry_run, args.min_delta, args.notes)

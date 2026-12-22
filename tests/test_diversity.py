@@ -1,4 +1,4 @@
-"""Especificación de eval/diversity.py (TDD: estos tests van primero)."""
+"""Specification of eval/diversity.py (TDD: these tests come first)."""
 
 import pytest
 
@@ -29,7 +29,7 @@ EMRAKUL = Card("Emrakul", "{15}", "Legendary Creature — Eldrazi", pt="15/15")
 CHARM = Card("Azorius Charm", "{W}{U}", "Instant", text="Choose one —")
 
 
-# --- n-gramas y distinct-n --------------------------------------------------------
+# --- n-grams and distinct-n -------------------------------------------------------
 
 
 def test_ngrams_keep_repetitions_and_order():
@@ -40,11 +40,11 @@ def test_ngrams_keep_repetitions_and_order():
 
 
 def test_distinct_n_counts_across_texts():
-    # unigramas: a b a | a c -> 5 totales, 3 distintos
+    # unigrams: a b a | a c -> 5 total, 3 distinct
     assert distinct_n([["a", "b", "a"], ["a", "c"]], 1) == pytest.approx(3 / 5)
-    # bigramas: (a b) (b a) | (a c) -> 3 totales, 3 distintos
+    # bigrams: (a b) (b a) | (a c) -> 3 total, 3 distinct
     assert distinct_n([["a", "b", "a"], ["a", "c"]], 2) == 1.0
-    # el mismo texto dos veces: la mitad de los n-gramas sobran
+    # the same text twice: half of the n-grams are redundant
     assert distinct_n([["a", "b"], ["a", "b"]], 2) == 0.5
 
 
@@ -60,7 +60,7 @@ def test_duplicates():
     assert duplicates([("x", 1), ("x", 1)]) == 1
 
 
-# --- Categorías -----------------------------------------------------------------
+# --- Categories -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_type_category(type_line, expected):
         (SHOCK, "R"),
         (COPTER, "Colorless"),
         (CHARM, "Multicolor"),
-        (FOREST, "G"),  # las tierras, por el maná que producen (Card.colors)
+        (FOREST, "G"),  # lands, by the mana they produce (Card.colors)
         (Card("Wastes", "", "Basic Land"), "Colorless"),
     ],
 )
@@ -117,7 +117,7 @@ def test_mana_value_bucket(card, expected):
     assert mana_value_bucket(card) == expected
 
 
-# --- Distribuciones -------------------------------------------------------------
+# --- Distributions --------------------------------------------------------------
 
 
 def test_distribution():
@@ -129,14 +129,14 @@ def test_total_variation():
     p = {"a": 0.5, "b": 0.5}
     assert total_variation(p, p) == 0.0
     assert total_variation({"a": 1.0}, {"b": 1.0}) == 1.0
-    # |0.5 - 0.75| + |0.5 - 0.25| = 0.5 -> la mitad: 0.25
+    # |0.5 - 0.75| + |0.5 - 0.25| = 0.5 -> half: 0.25
     assert total_variation(p, {"a": 0.75, "b": 0.25}) == pytest.approx(0.25)
-    # valores que solo están en una: |0.5 - 0| + |0.5 - 0.5| + |0 - 0.5| = 1 -> 0.5
+    # values present in only one: |0.5 - 0| + |0.5 - 0.5| + |0 - 0.5| = 1 -> 0.5
     assert total_variation(p, {"b": 0.5, "c": 0.5}) == pytest.approx(0.5)
     assert total_variation({}, {}) == 0.0
 
 
-# --- Informe --------------------------------------------------------------------
+# --- Report --------------------------------------------------------------------
 
 
 def test_diversity_report():
@@ -145,15 +145,15 @@ def test_diversity_report():
     report = diversity(cards, reference=[SHOCK, BEARS])
 
     assert report.total == 4
-    # Shock y Zap: las mismas reglas (el nombre pasa a ~) y el texto, el mismo
+    # Shock and Zap: same rules and same text (the name becomes ~)
     assert report.duplicate_cards == 1
-    assert report.duplicate_names == 1  # "Grizzly Bears" y "grizzly  bears"
-    # tokens: ~ deals 2 damage to any target, dos veces: 7 distintos de 14
+    assert report.duplicate_names == 1  # "Grizzly Bears" and "grizzly  bears"
+    # tokens: ~ deals 2 damage to any target, twice: 7 distinct out of 14
     assert report.distinct_1 == pytest.approx(7 / 14)
     assert report.distinct_3 == pytest.approx(5 / 10)
-    # tipos: 50 % Instant / 50 % Creature en las dos muestras
+    # types: 50 % Instant / 50 % Creature in both samples
     assert report.tv_type == 0.0
-    # costes: reference "1","2" = {1: 0.5, 2: 0.5}
+    # costs: reference "1","2" = {1: 0.5, 2: 0.5}
     #         cards "1","1","2","1" = {1: 0.75, 2: 0.25} -> TV = 0.25
     assert report.tv_mana_value == pytest.approx(0.25)
     assert report.tv_color == 0.0

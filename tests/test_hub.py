@@ -31,7 +31,7 @@ def test_publishes_when_nothing_is_published():
 
 def test_publishes_only_real_improvements():
     assert decide(meta(val_loss=0.85), BASE).publish
-    assert not decide(meta(val_loss=0.899), BASE).publish  # ruido
+    assert not decide(meta(val_loss=0.899), BASE).publish  # noise
     assert not decide(meta(val_loss=0.95), BASE).publish
     assert decide(meta(val_loss=0.95), BASE, force=True).publish
 
@@ -43,7 +43,7 @@ def test_publishes_only_real_improvements():
 def test_incomparable_models_need_force(changes):
     candidate = meta(val_loss=0.5, **changes)
     decision = decide(candidate, BASE)
-    assert not decision.publish and "no comparable" in decision.reason
+    assert not decision.publish and "not comparable" in decision.reason
     assert decide(candidate, BASE, force=True).publish
 
 

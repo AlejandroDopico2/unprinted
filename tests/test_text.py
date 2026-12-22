@@ -21,9 +21,9 @@ def test_normalize_text_drops_reminder_text_and_case():
 
 
 def test_normalize_text_replaces_own_name():
-    # Card.text trae el nombre real (text_to_card deshace el ~)
+    # Card.text has the real name (text_to_card undoes the ~)
     assert normalize_text("Shock deals 2 damage.", "Shock") == "~ deals 2 damage."
-    # Legendarios: también el nombre corto
+    # Legendary cards: the short name too
     text = "Whenever Nissa attacks, untap Nissa, Worldsoul Speaker."
     assert (
         normalize_text(text, "Nissa, Worldsoul Speaker")

@@ -1,4 +1,4 @@
-"""Demo de MTG Nameforge (interfaz en inglés; cartas en inglés o en español).
+"""MTG Nameforge demo (English interface; cards in English or Spanish).
 
 uv run streamlit run app/streamlit_app.py
 """
@@ -24,10 +24,10 @@ from mtgforge.paths import MODELS_DIR
 from mtgforge.rnn.generate import generate_name
 from mtgforge.rnn.model import load_checkpoint
 
-# Modelos por idioma: models/rnn_names_<lang>.pt y models/gpt2_cards_<lang>.
+# Models per language: models/rnn_names_<lang>.pt and models/gpt2_cards_<lang>.
 MODELS = Path(os.environ.get("MTGFORGE_MODELS_DIR", MODELS_DIR))
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-# El inglés es el idioma principal; el español es el modelo antiguo, sin mejoras nuevas.
+# English is the main language; Spanish is the old model, with no new improvements.
 LANG_LABELS = {"en": "English", "es": "Español (legacy)"}
 
 
@@ -65,7 +65,7 @@ RARITY_COLORS = {
 }
 
 
-# --- Modelos -------------------------------------------------------------------
+# --- Models --------------------------------------------------------------------
 
 
 @st.cache_resource(show_spinner="Loading the RNN...")
@@ -80,19 +80,19 @@ def load_gpt2(lang: str):
     path = gpt2_path(lang)
     tokenizer = AutoTokenizer.from_pretrained(path)
     model = AutoModelForCausalLM.from_pretrained(path).to(DEVICE).eval()
-    # En CPU se generan menos cartas libres antes de pasar al modo forzado.
+    # On CPU, fewer free cards are generated before falling back to forced mode.
     if DEVICE == "cuda":
         return ConstrainedGenerator(model, tokenizer, batch_size=64, max_rounds=8)
     return ConstrainedGenerator(model, tokenizer, batch_size=16, max_rounds=3)
 
 
-# --- Render de cartas ----------------------------------------------------------
+# --- Card rendering ------------------------------------------------------------
 
 _SYMBOL = re.compile(r"\{([^}]+)\}")
 
 
 def mana_html(text: str) -> str:
-    """Escapa el texto y cambia los símbolos {R}, {T}, {2/W}... por los SVG de Scryfall."""
+    """Escapes the text and replaces symbols {R}, {T}, {2/W}... with Scryfall's SVGs."""
 
     def symbol(m):
         sym = m.group(1).replace("/", "")
@@ -190,7 +190,7 @@ CSS = """
 """
 
 
-# --- Interfaz ------------------------------------------------------------------
+# --- Interface ------------------------------------------------------------------
 
 
 def missing_model(path: Path, command: str):

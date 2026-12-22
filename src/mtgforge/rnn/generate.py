@@ -1,4 +1,4 @@
-"""Genera nombres de cartas con la RNN entrenada."""
+"""Generates card names with the trained RNN."""
 
 import argparse
 
@@ -12,7 +12,7 @@ from mtgforge.rnn.model import CharVocab, load_checkpoint
 @torch.no_grad()
 def generate_name(model, vocab, temperature=0.8, max_len=60, prefix=""):
     device = next(model.parameters()).device
-    ids = vocab.encode(prefix)[:-1]  # sin <END>
+    ids = vocab.encode(prefix)[:-1]  # without <END>
     x = torch.tensor([ids], device=device)
     logits, hidden = model(x)
     out = ids[1:]
@@ -31,9 +31,7 @@ def main():
     parser.add_argument("--model", default=str(MODELS_DIR / "rnn_names_en.pt"))
     parser.add_argument("-n", type=int, default=10)
     parser.add_argument("--temperature", type=float, default=0.8)
-    parser.add_argument(
-        "--prefix", default="", help="Empieza los nombres con este texto"
-    )
+    parser.add_argument("--prefix", default="", help="Start the names with this text")
     args = parser.parse_args()
 
     model, vocab = load_checkpoint(args.model)

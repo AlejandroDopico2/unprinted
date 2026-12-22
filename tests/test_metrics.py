@@ -1,4 +1,4 @@
-"""Lanzador de métricas (eval/metrics.py) con un dataset de juguete."""
+"""Metrics launcher (eval/metrics.py) with a toy dataset."""
 
 import pytest
 
@@ -45,15 +45,15 @@ def test_format_novelty():
         examples=[("Zap", "Shock", 1.0)],
     )
     text = metrics.format_novelty(report, "en · test", 0.8)
-    assert "4 cartas" in text
-    assert "copia exacta:" in text and "(50.0 %)" in text
+    assert "4 cards" in text
+    assert "exact copy:" in text and "(50.0 %)" in text
     assert "1.00  Zap  ≈  Shock" in text
 
 
 def test_format_novelty_lists_copied_names_most_repeated_first():
     report = NoveltyReport(total=3, name_copies=3)
     text = metrics.format_novelty(report, "t", 0.8, ["Shock", "Mox", "Mox"])
-    assert "nombres copiados: Mox ×2, Shock" in text
+    assert "copied names: Mox ×2, Shock" in text
 
 
 @pytest.mark.parametrize("split", ["train", "all"])
@@ -75,10 +75,10 @@ def test_format_diversity():
         tv_mana_value=0.3,
     )
     text = metrics.format_diversity(report, "en · test")
-    assert "Diversidad · en · test · 4 cartas" in text
+    assert "Diversity · en · test · 4 cards" in text
     assert "0.500 / 0.750 / 1.000" in text
-    assert "nombres repetidos:             2 (50.0 %)" in text
-    assert "tipo 0.100 · color 0.200 · coste 0.300" in text
+    assert "repeated names:                2 (50.0 %)" in text
+    assert "type 0.100 · color 0.200 · cost 0.300" in text
 
 
 @pytest.mark.parametrize(
@@ -109,17 +109,17 @@ def test_format_color_pie():
     )
     text = metrics.format_color_pie(report, "en · test")
     assert "4 (40.0 %)" in text
-    assert "fuera de color: 1 (25.0 % de las evaluables)" in text
-    assert "por efecto: counter_spell 2, haste 1" in text
+    assert "off-color: 1 (25.0 % of the evaluable)" in text
+    assert "by effect: counter_spell 2, haste 1" in text
     assert "Odd Bear (G): counter_spell" in text
 
 
 def test_main_on_test_split(fake_data, capsys):
     metrics.main(["--split", "test"])
     out = capsys.readouterr().out
-    assert "Novedad · en · test · 1 cartas" in out
-    # Zap es Shock con otro nombre: el ~ lo pone card_to_text
-    assert "copia exacta:                  1 (100.0 %)" in out
+    assert "Novelty · en · test · 1 cards" in out
+    # Zap is Shock with another name: card_to_text adds the ~
+    assert "exact copy:                    1 (100.0 %)" in out
     assert "1.00  Zap  ≈  Shock" in out
-    assert "Diversidad · en · test · 1 cartas" in out
-    assert "Color pie · en · test · 1 cartas" in out
+    assert "Diversity · en · test · 1 cards" in out
+    assert "Color pie · en · test · 1 cards" in out

@@ -1,15 +1,15 @@
-"""Métricas de calidad sobre cartas reales o generadas: novedad, diversidad y color pie.
+"""Quality metrics on real or generated cards: novelty, diversity and color pie.
 
-    uv run python -m mtgforge.eval.metrics                  # referencia: split test
-    uv run python -m mtgforge.eval.metrics --sample 500     # 500 cartas al azar del test
-    uv run python -m mtgforge.eval.metrics --generate 500   # mismas opciones que check
+    uv run python -m mtgforge.eval.metrics                  # reference: test split
+    uv run python -m mtgforge.eval.metrics --sample 500     # 500 random test cards
+    uv run python -m mtgforge.eval.metrics --generate 500   # same options as check
 
-La diversidad depende del tamaño de la muestra: para comparar un modelo con las cartas
-reales, usa el mismo número en --sample y --generate.
+Diversity depends on the sample size: to compare a model with the real cards, use the
+same number in --sample and --generate.
 
-Siempre se compara contra el train, así que --split train y --split all no tienen sentido
-(serían copias de sí mismas). Las cartas reales dan la referencia: el test también tiene
-reimpresiones funcionales y ciclos, así que su novedad no es 100 %.
+Cards are always compared against the train split, so --split train and --split all make
+no sense (they would be copies of themselves). The real cards set the reference: the test
+split also has functional reprints and cycles, so its novelty is not 100 %.
 """
 
 import argparse
@@ -36,21 +36,21 @@ def format_novelty(
         return f"{100 * n / report.total:.1f} %" if report.total else "-"
 
     lines = [
-        f"Novedad · {title} · {report.total} cartas (frente al train)",
-        f"  nombre copiado:            {report.name_copies:>5} ({pct(report.name_copies)})",
-        f"  copia exacta:              {report.exact_copies:>5} ({pct(report.exact_copies)})",
-        f"  casi copia (sim ≥ {threshold:.2f}):  {report.near_copies:>5} "
+        f"Novelty · {title} · {report.total} cards (vs. train)",
+        f"  copied name:               {report.name_copies:>5} ({pct(report.name_copies)})",
+        f"  exact copy:                {report.exact_copies:>5} ({pct(report.exact_copies)})",
+        f"  near copy (sim ≥ {threshold:.2f}):    {report.near_copies:>5} "
         f"({pct(report.near_copies)})",
-        f"  similitud media con la más parecida: {report.mean_similarity:.3f}",
+        f"  mean similarity to the nearest: {report.mean_similarity:.3f}",
     ]
     if copied_names:
-        # Las más repetidas primero: un nombre que sale varias veces está memorizado.
+        # Most repeated first: a name that comes up several times is memorized.
         counts = Counter(copied_names).most_common()
         shown = ", ".join(f"{n} ×{k}" if k > 1 else n for n, k in counts[:12])
         more = f" (+{len(counts) - 12})" if len(counts) > 12 else ""
-        lines.append(f"  nombres copiados: {shown}{more}")
+        lines.append(f"  copied names: {shown}{more}")
     if report.examples:
-        lines.append("  más parecidas:")
+        lines.append("  most similar:")
         lines += [
             f"    {sim:.2f}  {name}  ≈  {train_name}"
             for name, train_name, sim in report.examples
@@ -67,15 +67,15 @@ def format_diversity(report: DiversityReport, title: str) -> str:
     )
     return "\n".join(
         [
-            f"Diversidad · {title} · {report.total} cartas",
-            f"  distinct-1/2/3 (texto):    {distinct}",
-            f"  reglas repetidas:          {report.duplicate_cards:>5} "
+            f"Diversity · {title} · {report.total} cards",
+            f"  distinct-1/2/3 (text):     {distinct}",
+            f"  repeated rules:            {report.duplicate_cards:>5} "
             f"({pct(report.duplicate_cards)})",
-            f"  nombres repetidos:         {report.duplicate_names:>5} "
+            f"  repeated names:            {report.duplicate_names:>5} "
             f"({pct(report.duplicate_names)})",
-            "  distancia al train (TV; 0 = igual, 1 = sin solape):",
-            f"    tipo {report.tv_type:.3f} · color {report.tv_color:.3f} · "
-            f"coste {report.tv_mana_value:.3f}",
+            "  distance to train (TV; 0 = same, 1 = no overlap):",
+            f"    type {report.tv_type:.3f} · color {report.tv_color:.3f} · "
+            f"cost {report.tv_mana_value:.3f}",
         ]
     )
 
@@ -85,17 +85,17 @@ def format_color_pie(report: ColorPieReport, title: str) -> str:
         return f"{100 * n / total:.1f} %" if total else "-"
 
     lines = [
-        f"Color pie · {title} · {report.total} cartas",
-        f"  evaluables (con color y algún efecto): {report.evaluated} "
+        f"Color pie · {title} · {report.total} cards",
+        f"  evaluable (with a color and a known effect): {report.evaluated} "
         f"({pct(report.evaluated, report.total)})",
-        f"  fuera de color: {report.off_color} "
-        f"({pct(report.off_color, report.evaluated)} de las evaluables)",
+        f"  off-color: {report.off_color} "
+        f"({pct(report.off_color, report.evaluated)} of the evaluable)",
     ]
     if report.by_effect:
         ranked = sorted(report.by_effect.items(), key=lambda kv: (-kv[1], kv[0]))
-        lines.append("  por efecto: " + ", ".join(f"{e} {n}" for e, n in ranked))
+        lines.append("  by effect: " + ", ".join(f"{e} {n}" for e, n in ranked))
     if report.examples:
-        lines.append("  ejemplos:")
+        lines.append("  examples:")
         lines += [
             f"    {name} ({colors}): {', '.join(names)}"
             for name, colors, names in report.examples
@@ -104,18 +104,18 @@ def format_color_pie(report: ColorPieReport, title: str) -> str:
 
 
 def parse_metrics_args(argv: list[str] | None) -> argparse.Namespace:
-    """Las opciones de check, más --sample (solo con cartas reales)."""
+    """The options of check, plus --sample (only with real cards)."""
     extra = argparse.ArgumentParser(add_help=False)
     extra.add_argument("--sample", type=int, metavar="N")
     known, rest = extra.parse_known_args(argv)
     args = parse_args(rest)
     args.sample = known.sample
     if args.split in ("train", "all"):
-        sys.exit(f"--split {args.split} no tiene sentido: se compara contra el train")
-    if args.sample is not None and (args.generate or args.sample <= 0):
         sys.exit(
-            "--sample N (N > 0) solo vale con cartas reales; con --generate ya eliges N"
+            f"--split {args.split} makes no sense: cards are compared against train"
         )
+    if args.sample is not None and (args.generate or args.sample <= 0):
+        sys.exit("--sample N (N > 0) is only for real cards; --generate already sets N")
     return args
 
 
@@ -133,9 +133,9 @@ def main(argv: list[str] | None = None, threshold: float = 0.8):
         title = f"{args.lang} · {args.split}"
         if args.sample:
             if args.sample > len(cards):
-                sys.exit(f"--sample {args.sample}: el split solo tiene {len(cards)}")
+                sys.exit(f"--sample {args.sample}: the split only has {len(cards)}")
             cards = random.Random(SAMPLE_SEED).sample(cards, args.sample)
-            title += f" (muestra de {args.sample})"
+            title += f" (sample of {args.sample})"
 
     report = novelty(cards, index, threshold=threshold, examples=args.examples)
     copied = [c.name for c in cards if index.name_in_train(c)]

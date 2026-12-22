@@ -1,7 +1,7 @@
-"""Términos que dependen del idioma de las cartas.
+"""Terms that depend on the language of the cards.
 
-El inglés es el idioma principal. El español se mantiene para el modelo antiguo y para
-portarlo en el futuro. Todo lo que dependa del idioma debería salir de aquí.
+English is the main language. Spanish is kept for the old model and to port it in the
+future. Everything language-dependent should come from here.
 """
 
 import re
@@ -14,9 +14,9 @@ DEFAULT_LANG = "en"
 class Language:
     code: str
     label: str
-    # Tipo de carta canónico (inglés) -> como aparece en la línea de tipo.
+    # Canonical (English) card type -> how it appears in the type line.
     card_types: dict[str, str]
-    # Verbo de las habilidades de maná ("{T}: Add {R}."), para saber el color de una tierra.
+    # Verb of mana abilities ("{T}: Add {R}."), used to find the color of a land.
     add_mana: re.Pattern = field(repr=False)
 
     def card_type(self, canonical: str) -> str:
