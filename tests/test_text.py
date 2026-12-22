@@ -3,7 +3,15 @@
 import pytest
 
 from mtgforge.card import Card
-from mtgforge.eval.text import get_key, normalize_name, normalize_text, tokens
+from mtgforge.eval.text import (
+    get_key,
+    get_shingles,
+    get_tokens,
+    normalize_name,
+    normalize_text,
+    shingles,
+    tokens,
+)
 
 
 def test_normalize_name():
@@ -55,3 +63,18 @@ def test_get_key_ignores_the_name():
     pricier = Card("Zap", "{1}{R}", "Instant", text=zap.text)
     assert get_key(shock) == get_key(zap)
     assert get_key(shock) != get_key(pricier)
+
+
+def test_shingles():
+    assert shingles(["a", "b", "c", "d"]) == {("a", "b", "c"), ("b", "c", "d")}
+    assert shingles(["a", "b", "c", "d"], n=2) == {("a", "b"), ("b", "c"), ("c", "d")}
+    assert shingles(["flying"]) == {("flying",)}
+    assert shingles([]) == set()
+
+
+def test_get_tokens_and_get_shingles_normalize_the_card():
+    card = Card("Shock", text="Shock deals 2 damage. (Reminder.)")
+    assert get_tokens(card) == ["~", "deals", "2", "damage"]
+    assert get_shingles(card) == {("~", "deals", "2"), ("deals", "2", "damage")}
+    assert get_shingles(card, n=4) == {("~", "deals", "2", "damage")}
+    assert get_shingles(Card("Bear")) == set()

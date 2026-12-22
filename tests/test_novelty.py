@@ -10,7 +10,6 @@ from mtgforge.eval.novelty import (
     NoveltyIndex,
     jaccard,
     novelty,
-    shingles,
 )
 
 BEARS = Card("Grizzly Bears", "{1}{G}", "Creature — Bear", pt="2/2")
@@ -37,13 +36,6 @@ TRAIN = [BEARS, SHOCK, BOLT, ELVES, ANGEL]
 @pytest.fixture(scope="module")
 def index():
     return NoveltyIndex(TRAIN)
-
-
-def test_shingles():
-    assert shingles(["a", "b", "c", "d"]) == {("a", "b", "c"), ("b", "c", "d")}
-    assert shingles(["a", "b", "c", "d"], n=2) == {("a", "b"), ("b", "c"), ("c", "d")}
-    assert shingles(["flying"]) == {("flying",)}
-    assert shingles([]) == set()
 
 
 def test_jaccard():

@@ -22,7 +22,7 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 
 from mtgforge.card import Card
-from mtgforge.eval.text import get_key, normalize_name, normalize_text, tokens
+from mtgforge.eval.text import get_key, get_tokens, normalize_name
 
 NGram = tuple[str, ...]
 
@@ -138,7 +138,7 @@ def diversity(cards: list[Card], reference: list[Card]) -> DiversityReport:
         q = distribution([category(c) for c in reference])
         return total_variation(p, q)
 
-    card_tokens = [tokens(normalize_text(card.text, card.name)) for card in cards]
+    card_tokens = [get_tokens(card) for card in cards]
 
     report = DiversityReport(
         total=len(cards),

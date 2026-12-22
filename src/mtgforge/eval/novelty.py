@@ -16,21 +16,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from mtgforge.card import Card
-from mtgforge.eval.text import get_key, normalize_name, normalize_text, tokens
-
-Shingle = tuple[str, ...]
-
-
-def shingles(words: list[str], n: int = 3) -> set[Shingle]:
-    """N-grams of consecutive words. With fewer than n words (but at least one), the
-    only shingle is the whole sequence; with no words, the empty set."""
-    if not words:
-        return set()
-
-    if len(words) <= n:
-        return {tuple(words)}
-
-    return set(zip(*[words[i:] for i in range(n)], strict=False))
+from mtgforge.eval.text import get_key, get_shingles, normalize_name
 
 
 def jaccard(a: set, b: set) -> float:
@@ -55,7 +41,7 @@ class NoveltyIndex:
         self.n = n
         self.names = {normalize_name(c.name) for c in cards}
         self.cards_keys = {get_key(c) for c in cards}
-        self.card_shingles = [self._shingles(c) for c in cards]
+        self.card_shingles = [get_shingles(c, n) for c in cards]
 
         self.index = defaultdict(list)
         for i, card_shingles in enumerate(self.card_shingles):
@@ -81,7 +67,7 @@ class NoveltyIndex:
         (None, 0.0) if the card has no text or shares no shingle with train. On a tie,
         any of the tied cards is fine.
         """
-        query = self._shingles(card)
+        query = get_shingles(card, self.n)
         max_sim = 0.0
         card_sim = None
 
@@ -107,9 +93,6 @@ class NoveltyIndex:
                 card_sim = self.cards[shared_card_index]
 
         return (card_sim, max_sim)
-
-    def _shingles(self, card: Card) -> set[Shingle]:
-        return shingles(tokens(normalize_text(card.text, card.name)), self.n)
 
 
 @dataclass
