@@ -3,6 +3,7 @@
 import pytest
 
 from mtgforge.eval import metrics
+from mtgforge.eval.colorpie import ColorPieReport
 from mtgforge.eval.diversity import DiversityReport
 from mtgforge.eval.novelty import NoveltyReport
 
@@ -98,6 +99,21 @@ def test_sample_larger_than_split(fake_data):
         metrics.main(["--sample", "5"])
 
 
+def test_format_color_pie():
+    report = ColorPieReport(
+        total=10,
+        evaluated=4,
+        off_color=1,
+        by_effect={"haste": 1, "counter_spell": 2},
+        examples=[("Odd Bear", "G", ["counter_spell"])],
+    )
+    text = metrics.format_color_pie(report, "en · test")
+    assert "4 (40.0 %)" in text
+    assert "fuera de color: 1 (25.0 % de las evaluables)" in text
+    assert "por efecto: counter_spell 2, haste 1" in text
+    assert "Odd Bear (G): counter_spell" in text
+
+
 def test_main_on_test_split(fake_data, capsys):
     metrics.main(["--split", "test"])
     out = capsys.readouterr().out
@@ -106,3 +122,4 @@ def test_main_on_test_split(fake_data, capsys):
     assert "copia exacta:                  1 (100.0 %)" in out
     assert "1.00  Zap  ≈  Shock" in out
     assert "Diversidad · en · test · 1 cartas" in out
+    assert "Color pie · en · test · 1 cartas" in out

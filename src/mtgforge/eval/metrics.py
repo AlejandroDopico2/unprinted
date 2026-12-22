@@ -1,4 +1,4 @@
-"""Métricas de calidad sobre cartas reales o generadas: novedad y diversidad.
+"""Métricas de calidad sobre cartas reales o generadas: novedad, diversidad y color pie.
 
     uv run python -m mtgforge.eval.metrics                  # referencia: split test
     uv run python -m mtgforge.eval.metrics --sample 500     # 500 cartas al azar del test
@@ -19,6 +19,7 @@ from collections import Counter
 
 from mtgforge.data.build import load_cards
 from mtgforge.eval.check import generated_cards, parse_args, to_card
+from mtgforge.eval.colorpie import ColorPieReport, color_pie, learn_pie
 from mtgforge.eval.diversity import DiversityReport, diversity
 from mtgforge.eval.novelty import NoveltyIndex, NoveltyReport, novelty
 
@@ -79,6 +80,29 @@ def format_diversity(report: DiversityReport, title: str) -> str:
     )
 
 
+def format_color_pie(report: ColorPieReport, title: str) -> str:
+    def pct(n: int, total: int) -> str:
+        return f"{100 * n / total:.1f} %" if total else "-"
+
+    lines = [
+        f"Color pie · {title} · {report.total} cartas",
+        f"  evaluables (con color y algún efecto): {report.evaluated} "
+        f"({pct(report.evaluated, report.total)})",
+        f"  fuera de color: {report.off_color} "
+        f"({pct(report.off_color, report.evaluated)} de las evaluables)",
+    ]
+    if report.by_effect:
+        ranked = sorted(report.by_effect.items(), key=lambda kv: (-kv[1], kv[0]))
+        lines.append("  por efecto: " + ", ".join(f"{e} {n}" for e, n in ranked))
+    if report.examples:
+        lines.append("  ejemplos:")
+        lines += [
+            f"    {name} ({colors}): {', '.join(names)}"
+            for name, colors, names in report.examples
+        ]
+    return "\n".join(lines)
+
+
 def parse_metrics_args(argv: list[str] | None) -> argparse.Namespace:
     """Las opciones de check, más --sample (solo con cartas reales)."""
     extra = argparse.ArgumentParser(add_help=False)
@@ -118,6 +142,9 @@ def main(argv: list[str] | None = None, threshold: float = 0.8):
     print(format_novelty(report, title, threshold, copied))
     print()
     print(format_diversity(diversity(cards, reference=train), title))
+    print()
+    pie_report = color_pie(cards, learn_pie(train), examples=args.examples)
+    print(format_color_pie(pie_report, title))
 
 
 if __name__ == "__main__":
