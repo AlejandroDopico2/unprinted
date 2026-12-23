@@ -3,6 +3,7 @@
 uv run streamlit run app/streamlit_app.py
 """
 
+import dataclasses
 import html
 import os
 import re
@@ -11,14 +12,17 @@ from pathlib import Path
 import streamlit as st
 import torch
 
+from mtgforge.card import Card
 from mtgforge.gpt2.constrained import (
     CardConstraints,
     ConstrainedGenerator,
+    GeneratedCard,
     card_types,
     cost_colors,
     is_land,
     land_colors,
 )
+from mtgforge.gpt2.selection import BestOfGenerator, Selection
 from mtgforge.lang import LANGUAGES
 from mtgforge.paths import MODELS_DIR
 from mtgforge.rnn.generate import generate_name
@@ -86,6 +90,12 @@ def load_gpt2(lang: str):
     return ConstrainedGenerator(model, tokenizer, batch_size=16, max_rounds=3)
 
 
+@st.cache_resource(show_spinner="Indexing the real cards...")
+def load_best_of() -> BestOfGenerator:
+    """The scoring compares with the real cards, and it is English only."""
+    return BestOfGenerator.from_train(load_gpt2("en"))
+
+
 # --- Card rendering ------------------------------------------------------------
 
 _SYMBOL = re.compile(r"\{([^}]+)\}")
@@ -144,8 +154,32 @@ def card_html(card: dict, forced: bool, lang: str) -> str:
 </div>"""
 
 
+def candidates_html(selection: Selection) -> str:
+    """The cards that were not chosen, each one with the reason."""
+    rows = []
+    for other in selection.others:
+        if other.reasons:
+            why = " ".join(v.message for v in other.reasons)
+        elif other.score < selection.verdict.score:
+            why = "Valid, but with a lower score."
+        else:
+            why = "Valid, with the same score: the first one was kept."
+        mark = "✓" if other.accepted else "✗"
+        rows.append(
+            f'<li><span class="mark">{mark}</span><div><b>{html.escape(other.card.name)}'
+            f"</b> {mana_html(other.card.mana_cost)} · {other.score:.2f}"
+            f"<br><small>{html.escape(why)}</small></div></li>"
+        )
+    return f'<ul class="candidates">{"".join(rows)}</ul>'
+
+
 CSS = """
 <style>
+.candidates { list-style: none; padding: 0; margin: 0; }
+.candidates li { display: flex; gap: 8px; margin: 0 0 .6em; padding: 0; }
+.candidates .mark { flex: none; width: 1em; }
+.candidates small { opacity: .75; overflow-wrap: anywhere; }
+.candidates .pip { width: 14px; height: 14px; vertical-align: -2px; }
 .mtg-card {
   background: #171717; border-radius: 14px; padding: 12px; margin-bottom: 1rem;
   font-family: Georgia, "Times New Roman", serif; color: #111;
@@ -271,7 +305,53 @@ def constraints_form(lang: str) -> CardConstraints:
     return constraints
 
 
-def gpt2_page(lang: str, n: int, temperature: float):
+def invent_name(lang: str, temperature: float, best_of: BestOfGenerator | None) -> str:
+    """A name from the RNN. If it already exists, it tries again a few times."""
+    model, vocab = load_rnn(lang)
+    for _ in range(10):
+        name = generate_name(model, vocab, temperature)
+        if best_of is None or not best_of.index.name_in_train(Card(name)):
+            break
+    return name
+
+
+def generate_cards(
+    constraints: CardConstraints,
+    n: int,
+    temperature: float,
+    best_of: BestOfGenerator | None,
+) -> list[Selection | GeneratedCard]:
+    """With best-of-N (Selection), or straight from the model if `best_of` is None."""
+    lang = constraints.lang
+    generator = best_of or load_gpt2(lang)
+    if not st.session_state.use_rnn_names:
+        return generator.generate(constraints, n=n, temperature=temperature)
+    cards = []
+    for _ in range(n):
+        name = invent_name(lang, temperature, best_of)
+        named = dataclasses.replace(constraints, name=name)
+        cards += generator.generate(named, n=1, temperature=temperature)
+    return cards
+
+
+def show_card(result: Selection | GeneratedCard, lang: str):
+    selection = result if isinstance(result, Selection) else None
+    gen = selection.generated if selection else result
+    st.markdown(card_html(gen.card, gen.forced, lang), unsafe_allow_html=True)
+    if selection:
+        verdict, others = selection.verdict, selection.others
+        st.caption(f"Score **{verdict.score:.2f}** · best of {len(others) + 1}")
+        if verdict.reasons:
+            why = " ".join(v.message for v in verdict.reasons)
+            st.warning(f"No candidate passed the filter; this is the least bad. {why}")
+        if others:
+            with st.expander(f"Not chosen ({len(others)})"):
+                st.markdown(candidates_html(selection), unsafe_allow_html=True)
+    with st.expander("Generated sequence"):
+        st.code(gen.raw, language=None, wrap_lines=True)
+
+
+def gpt2_page(lang: str, n: int, temperature: float, candidates: int):
     st.subheader("Full cards · fine-tuned GPT-2")
     path = gpt2_path(lang)
     if not path.exists():
@@ -279,35 +359,30 @@ def gpt2_page(lang: str, n: int, temperature: float):
 
     constraints = constraints_form(lang)
     if st.button("Generate cards", type="primary"):
-        generator = load_gpt2(lang)
+        best_of = None
+        if lang == "en" and candidates > 1:
+            loaded = load_best_of()
+            best_of = BestOfGenerator(
+                loaded.generator, loaded.index, loaded.pie, candidates
+            )
         with st.spinner("Generating..."):
-            if st.session_state.use_rnn_names:
-                model, vocab = load_rnn(lang)
-                cards = []
-                for _ in range(n):
-                    constraints.name = generate_name(model, vocab, temperature)
-                    cards += generator.generate(
-                        constraints, n=1, temperature=temperature
-                    )
-            else:
-                cards = generator.generate(constraints, n=n, temperature=temperature)
+            cards = generate_cards(constraints, n, temperature, best_of)
         st.session_state.gpt2_cards = (lang, cards)
 
     card_lang, cards = st.session_state.get("gpt2_cards", (lang, []))
     if card_lang != lang:
         return
-    if any(c.forced for c in cards):
+    generated = [c.generated if isinstance(c, Selection) else c for c in cards]
+    if any(g.forced for g in generated):
         st.caption(
             "Cards marked **forced** did not come from filtering freely generated "
             "cards: they were built field by field inserting your constraints, so they "
             "can be less coherent (the name is generated before the type)."
         )
     cols = st.columns(3)
-    for i, gen in enumerate(cards):
+    for i, card in enumerate(cards):
         with cols[i % 3]:
-            st.markdown(card_html(gen.card, gen.forced, lang), unsafe_allow_html=True)
-            with st.expander("Generated sequence"):
-                st.code(gen.raw, language=None, wrap_lines=True)
+            show_card(card, lang)
 
 
 def main():
@@ -320,11 +395,24 @@ def main():
         lang = st.radio("Card language", list(LANG_LABELS), format_func=LANG_LABELS.get)
         mode = st.radio("Model", ["GPT-2 · full card", "RNN · names only"])
         n = st.slider("How many", 1, 9, 3 if mode.startswith("GPT") else 10)
+        best_of_available = mode.startswith("GPT") and lang == "en"
+        candidates = 1
+        if best_of_available:
+            candidates = st.slider(
+                "Candidates per card",
+                1,
+                8,
+                4 if DEVICE == "cuda" else 2,
+                help="Several cards are generated for each one shown: malformed, "
+                "copied and off-color ones are discarded, and the best one is kept. "
+                "With 1, whatever the model writes is shown.",
+            )
         temperature = st.slider(
             "Temperature",
             0.1,
             1.5,
-            0.8,
+            # The filter removes the mistakes of a higher temperature.
+            1.0 if best_of_available else 0.8,
             0.05,
             help="Lower: more conservative and closer to real cards. "
             "Higher: more creative and more mistakes.",
@@ -337,7 +425,7 @@ def main():
         )
 
     if mode.startswith("GPT"):
-        gpt2_page(lang, n, temperature)
+        gpt2_page(lang, n, temperature, candidates)
     else:
         rnn_page(lang, n, temperature)
 
