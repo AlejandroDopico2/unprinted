@@ -13,6 +13,7 @@ import streamlit as st
 import torch
 
 from mtgforge.card import Card
+from mtgforge.feedback import load_votes, save_vote
 from mtgforge.gpt2.constrained import (
     CardConstraints,
     ConstrainedGenerator,
@@ -334,7 +335,35 @@ def generate_cards(
     return cards
 
 
-def show_card(result: Selection | GeneratedCard, lang: str):
+def record_vote(key: str, gen: GeneratedCard, context: dict):
+    """Callback of the two widgets of vote_form: saves what they have now."""
+    thumb = st.session_state.get(f"thumb-{key}")
+    if thumb is None and f"voted-{key}" not in st.session_state:
+        return  # a reason without a vote: it will be saved with the vote
+    st.session_state[f"voted-{key}"] = True
+    save_vote(
+        gen.raw,
+        gen.card,
+        good=None if thumb is None else bool(thumb),
+        reason=st.session_state.get(f"reason-{key}") or "",
+        **context,
+    )
+
+
+def vote_form(key: str, gen: GeneratedCard, context: dict):
+    args = (key, gen, context)
+    st.feedback("thumbs", key=f"thumb-{key}", on_change=record_vote, args=args)
+    st.text_input(
+        "Why? (optional)",
+        key=f"reason-{key}",
+        placeholder="Why? (optional, Enter to save)",
+        label_visibility="collapsed",
+        on_change=record_vote,
+        args=args,
+    )
+
+
+def show_card(result: Selection | GeneratedCard, lang: str, key: str, settings: dict):
     selection = result if isinstance(result, Selection) else None
     gen = selection.generated if selection else result
     st.markdown(card_html(gen.card, gen.forced, lang), unsafe_allow_html=True)
@@ -347,6 +376,11 @@ def show_card(result: Selection | GeneratedCard, lang: str):
         if others:
             with st.expander(f"Not chosen ({len(others)})"):
                 st.markdown(candidates_html(selection), unsafe_allow_html=True)
+    context = {"lang": lang, "forced": gen.forced, **settings}
+    if selection:
+        context["score"] = selection.verdict.score
+        context["rejected_by"] = [v.rule for v in selection.verdict.reasons]
+    vote_form(key, gen, context)
     with st.expander("Generated sequence"):
         st.code(gen.raw, language=None, wrap_lines=True)
 
@@ -367,9 +401,15 @@ def gpt2_page(lang: str, n: int, temperature: float, candidates: int):
             )
         with st.spinner("Generating..."):
             cards = generate_cards(constraints, n, temperature, best_of)
-        st.session_state.gpt2_cards = (lang, cards)
+        settings = {
+            "temperature": temperature,
+            "candidates": candidates,
+        }
+        st.session_state.gpt2_cards = (lang, cards, settings)
+        # Part of the widget keys, so that the new cards do not inherit the old votes.
+        st.session_state.batch = st.session_state.get("batch", 0) + 1
 
-    card_lang, cards = st.session_state.get("gpt2_cards", (lang, []))
+    card_lang, cards, settings = st.session_state.get("gpt2_cards", (lang, [], {}))
     if card_lang != lang:
         return
     generated = [c.generated if isinstance(c, Selection) else c for c in cards]
@@ -382,7 +422,7 @@ def gpt2_page(lang: str, n: int, temperature: float, candidates: int):
     cols = st.columns(3)
     for i, card in enumerate(cards):
         with cols[i % 3]:
-            show_card(card, lang)
+            show_card(card, lang, f"{st.session_state.batch}-{i}", settings)
 
 
 def main():
@@ -419,6 +459,9 @@ def main():
         )
         st.divider()
         st.caption(f"Device: `{DEVICE}`")
+        votes = load_votes()
+        good = sum(v["good"] for v in votes)
+        st.caption(f"Votes: {len(votes)} (👍 {good} · 👎 {len(votes) - good})")
         st.caption(
             "Fan project, not affiliated with Wizards of the Coast. "
             "Card data and mana symbols: Scryfall."
