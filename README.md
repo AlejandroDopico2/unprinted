@@ -146,6 +146,20 @@ candidates and why. Cards can be voted 👍/👎 with a reason; the votes are ap
 It looks for the models in `models/` (`rnn_names_<lang>.pt` and `gpt2_cards_<lang>`); the
 folder can be changed with `MTGFORGE_MODELS_DIR`.
 
+### Hugging Face Space
+
+`app/gradio_app.py` is the public version: English cards only and no votes. It uses Gradio
+because ZeroGPU, the free GPU of Hugging Face Spaces, only works with it.
+
+```bash
+uv run --group space python app/gradio_app.py                  # locally
+uv run --group space python -m mtgforge.space --dry-run        # builds the Space in build/space
+uv run --group space python -m mtgforge.space                  # builds and uploads it
+```
+
+Uploading makes public the code of the package, the name RNN and the train cards that the
+score needs. GPT-2 is downloaded from its Hub repo, at a fixed version.
+
 ## Languages
 
 English is the main language: everything new (validator, metrics, model improvements) is

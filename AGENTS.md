@@ -60,7 +60,9 @@ Magic card generator. See `README.md` for the details.
   (`AlexDopico/mtgforge-gpt2-cards-en`) if it beats the published one. Token in
   `MTGFORGE_HF_TOKEN` (in `~/.zshrc.local`). Do not publish with `--force` without asking;
   `--force` requires `--notes` (they go to the model card's changelog).
-- `app/streamlit_app.py`: demo.
+- `app/streamlit_app.py`: local demo, with votes. `app/gradio_app.py`: public demo for the
+  Hugging Face Space, built and uploaded by `src/mtgforge/space.py` (do not upload without
+  asking). Both draw the cards with `src/mtgforge/render.py`.
 - `data/` and `models/` are not in git: they are regenerated with the scripts.
 
 ## Commands
