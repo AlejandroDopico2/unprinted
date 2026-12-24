@@ -47,10 +47,14 @@ Magic card generator. See `README.md` for the details.
 - `src/mtgforge/card.py`: `Card`, a card as an object.
 - `src/mtgforge/eval/`: structural validator (`validate.py`, run with `check.py`) and
   metrics (`novelty.py`, `diversity.py`, `colorpie.py`, run with `metrics.py`). What the
-  metrics share is in `text.py`.
+  metrics share is in `text.py`. `score.py` filters and scores a card for best-of-N
+  (measured with `best_of.py`).
 - `src/mtgforge/rnn/`: character-level RNN for names.
 - `src/mtgforge/gpt2/`: fine-tuning of GPT-2 small (`openai-community/gpt2` for English),
-  generation and constrained generation.
+  generation, constrained generation, best-of-N (`selection.py`) and log-probability of
+  the rules text (`logprob.py`).
+- `src/mtgforge/feedback.py`: votes from the demo, in `data/feedback/votes.jsonl`. It is
+  the only copy: do not delete it.
 - Models in `models/`: `gpt2_cards_<lang>/` and `rnn_names_<lang>.pt`.
 - `src/mtgforge/hub.py`: publishes the model to HF Hub
   (`AlexDopico/mtgforge-gpt2-cards-en`) if it beats the published one. Token in

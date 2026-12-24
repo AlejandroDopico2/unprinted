@@ -105,6 +105,27 @@ uv run python -m mtgforge.eval.metrics --sample 500      # the same on real card
 - **Color pie**: effects that do not belong to the card's colors, with an effect x color
   table learned from train.
 
+### Best-of-N
+
+Several candidates are generated for each card shown, and the best one is kept:
+
+```bash
+uv run python -m mtgforge.gpt2.selection -n 3 --type Creature   # generate and choose
+uv run python -m mtgforge.eval.best_of --cards 200              # compare N = 1, 4, 8
+uv run python -m mtgforge.gpt2.logprob                          # log-probability of the rules text
+```
+
+`mtgforge/eval/score.py` works in two steps:
+
+1. **Filter**: malformed, copied or off-color cards are rejected, with the reason.
+2. **Score**: coherence (do its 3-word sequences appear in real cards?) x novelty (how
+   different is it from the most similar real card?).
+
+With 200 cards at temperature 1.0, N = 1 leaves 27.5 % of them without a valid candidate;
+N = 4, none. The score does not understand the text: a card can score 1.00 and make
+little sense. The log-probability is only a measurement and is not part of the score: it
+favors the most repeated texts.
+
 ## Demo
 
 ```bash
@@ -117,6 +138,10 @@ the RNN (names only) or GPT-2 (whole cards). With GPT-2 you can set, all optiona
 are generated freely and those that satisfy the constraints are kept; if there are not
 enough, they are built field by field inserting the constraints (marked as *forced*). See
 `mtgforge/gpt2/constrained.py`.
+
+English cards are chosen with best-of-N: the demo shows the score, the discarded
+candidates and why. Cards can be voted 👍/👎 with a reason; the votes are appended to
+`data/feedback/votes.jsonl` (local, not in git) as preference data for later training.
 
 It looks for the models in `models/` (`rnn_names_<lang>.pt` and `gpt2_cards_<lang>`); the
 folder can be changed with `MTGFORGE_MODELS_DIR`.
@@ -137,7 +162,8 @@ the generated cards or train a bilingual model.
 - [x] Data pipeline from Scryfall's bulk data
 - [x] English as the main language (Spanish as *legacy*)
 - [x] Evaluation: structural validator, novelty, diversity and color pie
-- [ ] Best-of-N generation with the metrics, and rejection sampling
+- [x] Best-of-N generation: filter, score and choose
+- [ ] Real/generated discriminator as a better score
 - [ ] LoRA fine-tuning of a small modern LLM and field-conditioned generation
 - [ ] Illustration dataset (art crops + VLM captions) and diffusion LoRA
 - [ ] Card rendering and demo on Hugging Face Spaces
