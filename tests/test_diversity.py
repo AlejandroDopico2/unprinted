@@ -2,8 +2,8 @@
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.diversity import (
+from unprinted.card import Card
+from unprinted.eval.diversity import (
     color_category,
     distinct_n,
     distribution,

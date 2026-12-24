@@ -1,4 +1,4 @@
-"""MTG Nameforge demo (English interface; cards in English or Spanish).
+"""Unprinted demo (English interface; cards in English or Spanish).
 
 uv run streamlit run app/streamlit_app.py
 """
@@ -11,29 +11,29 @@ from pathlib import Path
 import streamlit as st
 import torch
 
-from mtgforge.card import Card
-from mtgforge.feedback import load_votes, save_vote
-from mtgforge.gpt2.constrained import (
+from unprinted.card import Card
+from unprinted.feedback import load_votes, save_vote
+from unprinted.gpt2.constrained import (
     CardConstraints,
     ConstrainedGenerator,
     GeneratedCard,
     card_types,
 )
-from mtgforge.gpt2.selection import BestOfGenerator, Selection
-from mtgforge.lang import LANGUAGES
-from mtgforge.paths import MODELS_DIR
-from mtgforge.render import (
+from unprinted.gpt2.selection import BestOfGenerator, Selection
+from unprinted.lang import LANGUAGES
+from unprinted.paths import MODELS_DIR
+from unprinted.render import (
     COLORS,
     CSS,
     RARITY_LABELS,
     candidates_html,
     card_html,
 )
-from mtgforge.rnn.generate import generate_name
-from mtgforge.rnn.model import load_checkpoint
+from unprinted.rnn.generate import generate_name
+from unprinted.rnn.model import load_checkpoint
 
 # Models per language: models/rnn_names_<lang>.pt and models/gpt2_cards_<lang>.
-MODELS = Path(os.environ.get("MTGFORGE_MODELS_DIR", MODELS_DIR))
+MODELS = Path(os.environ.get("UNPRINTED_MODELS_DIR", MODELS_DIR))
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # English is the main language; Spanish is the old model, with no new improvements.
 LANG_LABELS = {"en": "English", "es": "Español (legacy)"}
@@ -88,7 +88,7 @@ def rnn_page(lang: str, n: int, temperature: float):
     st.subheader("Card names · character-level RNN")
     path = rnn_path(lang)
     if not path.exists():
-        return missing_model(path, f"mtgforge.rnn.train --lang {lang}")
+        return missing_model(path, f"unprinted.rnn.train --lang {lang}")
 
     prefix = st.text_input("Starts with (optional)", placeholder="Dragon")
     if st.button("Generate names", type="primary"):
@@ -238,7 +238,7 @@ def gpt2_page(lang: str, n: int, temperature: float, candidates: int):
     st.subheader("Full cards · fine-tuned GPT-2")
     path = gpt2_path(lang)
     if not path.exists():
-        return missing_model(path, f"mtgforge.gpt2.train --lang {lang}")
+        return missing_model(path, f"unprinted.gpt2.train --lang {lang}")
 
     constraints = constraints_form(lang)
     if st.button("Generate cards", type="primary"):
@@ -275,9 +275,9 @@ def gpt2_page(lang: str, n: int, temperature: float, candidates: int):
 
 
 def main():
-    st.set_page_config(page_title="MTG Nameforge", page_icon="🃏", layout="wide")
+    st.set_page_config(page_title="Unprinted", page_icon="🃏", layout="wide")
     st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
-    st.title("🃏 MTG Nameforge")
+    st.title("🃏 Unprinted")
     st.caption("Magic: The Gathering card generator")
 
     with st.sidebar:

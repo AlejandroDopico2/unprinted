@@ -2,8 +2,8 @@
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.colorpie import (
+from unprinted.card import Card
+from unprinted.eval.colorpie import (
     EFFECTS,
     color_pie,
     effects,

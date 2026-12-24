@@ -2,9 +2,9 @@
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.novelty import NoveltyIndex
-from mtgforge.eval.score import (
+from unprinted.card import Card
+from unprinted.eval.novelty import NoveltyIndex
+from unprinted.eval.score import (
     SIMPLE_SCORE,
     Candidate,
     best_of,
@@ -16,7 +16,7 @@ from mtgforge.eval.score import (
     quality,
     reject_reasons,
 )
-from mtgforge.eval.validate import Violation
+from unprinted.eval.validate import Violation
 
 BOLT = Card(
     "Lightning Bolt",

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from mtgforge import space
-from mtgforge.data.format import card_to_text
+from unprinted import space
+from unprinted.data.format import card_to_text
 
 CARD = {
     "split": "train",
@@ -35,7 +35,7 @@ def test_has_what_the_app_reads(folder):
     for path in [
         "app.py",
         "app/gradio_app.py",
-        "src/mtgforge/gpt2/selection.py",
+        "src/unprinted/gpt2/selection.py",
         "models/rnn_names_en.pt",
     ]:
         assert (folder / path).exists(), path

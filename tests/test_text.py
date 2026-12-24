@@ -2,8 +2,8 @@
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.text import (
+from unprinted.card import Card
+from unprinted.eval.text import (
     get_key,
     get_shingles,
     get_tokens,

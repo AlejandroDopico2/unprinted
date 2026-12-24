@@ -2,10 +2,10 @@
 
 import pytest
 
-from mtgforge.eval import metrics
-from mtgforge.eval.colorpie import ColorPieReport
-from mtgforge.eval.diversity import DiversityReport
-from mtgforge.eval.novelty import NoveltyReport
+from unprinted.eval import metrics
+from unprinted.eval.colorpie import ColorPieReport
+from unprinted.eval.diversity import DiversityReport
+from unprinted.eval.novelty import NoveltyReport
 
 RECORDS = [
     {

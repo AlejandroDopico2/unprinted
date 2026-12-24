@@ -1,4 +1,4 @@
-from mtgforge.data.format import (
+from unprinted.data.format import (
     card_to_text,
     normalize,
     normalize_rules_text,

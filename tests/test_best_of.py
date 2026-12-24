@@ -2,10 +2,10 @@
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval import best_of as launcher
-from mtgforge.eval.score import Candidate
-from mtgforge.eval.validate import Violation
+from unprinted.card import Card
+from unprinted.eval import best_of as launcher
+from unprinted.eval.score import Candidate
+from unprinted.eval.validate import Violation
 
 BAD = [Violation("novelty.name_copy", "hard", "")]
 

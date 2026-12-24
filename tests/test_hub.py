@@ -1,6 +1,6 @@
 import pytest
 
-from mtgforge.hub import (
+from unprinted.hub import (
     ModelMeta,
     build_changelog,
     changelog_table,

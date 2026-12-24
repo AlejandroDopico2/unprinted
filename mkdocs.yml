@@ -1,0 +1,41 @@
+# Built with Zensical, which reads this format:
+#   uv run --group docs zensical serve
+site_name: Unprinted
+site_description: Magic cards that were never printed
+site_url: https://unprinted.dopico.dev/
+repo_url: https://github.com/AlejandroDopico2/unprinted
+repo_name: AlejandroDopico2/unprinted
+nav:
+  - Home: index.md
+  - How it works: how-it-works.md
+  - Evaluation: evaluation.md
+  - Training: training.md
+  - Demos: demos.md
+# Local notebook, not in git.
+exclude_docs: |
+  plan.md
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.top
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: lucide/sun
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: lucide/moon
+        name: Switch to light mode
+markdown_extensions:
+  - attr_list
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

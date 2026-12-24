@@ -1,4 +1,4 @@
-from mtgforge.gpt2.constrained import (
+from unprinted.gpt2.constrained import (
     CardConstraints,
     card_types,
     cost_colors,

@@ -35,34 +35,35 @@ out mistakes and reviews, but does not implement it unless I explicitly ask):
 
 ## The project
 
-Magic card generator. See `README.md` for the details.
+Unprinted, a Magic card generator. `README.md` is the overview; the details are in `docs/`
+(website built with Zensical from `mkdocs.yml`).
 
 - **Language**: cards are generated in English (Oracle text). Spanish is *legacy*: it
   works, but everything new (validator, metrics, improvements) is English only.
-  Language-dependent terms go in `src/mtgforge/lang.py`, never hardcoded elsewhere.
+  Language-dependent terms go in `src/unprinted/lang.py`, never hardcoded elsewhere.
 
-- `src/mtgforge/data/`: download of Scryfall's bulk data (`scryfall.py`), processed
+- `src/unprinted/data/`: download of Scryfall's bulk data (`scryfall.py`), processed
   dataset (`build.py`, one row per `oracle_id`, deterministic split) and serialization
   with markers `<NAME> <COST> <TYPE> ... <END>` (`format.py`).
-- `src/mtgforge/card.py`: `Card`, a card as an object.
-- `src/mtgforge/eval/`: structural validator (`validate.py`, run with `check.py`) and
+- `src/unprinted/card.py`: `Card`, a card as an object.
+- `src/unprinted/eval/`: structural validator (`validate.py`, run with `check.py`) and
   metrics (`novelty.py`, `diversity.py`, `colorpie.py`, run with `metrics.py`). What the
   metrics share is in `text.py`. `score.py` filters and scores a card for best-of-N
   (measured with `best_of.py`).
-- `src/mtgforge/rnn/`: character-level RNN for names.
-- `src/mtgforge/gpt2/`: fine-tuning of GPT-2 small (`openai-community/gpt2` for English),
+- `src/unprinted/rnn/`: character-level RNN for names.
+- `src/unprinted/gpt2/`: fine-tuning of GPT-2 small (`openai-community/gpt2` for English),
   generation, constrained generation, best-of-N (`selection.py`) and log-probability of
   the rules text (`logprob.py`).
-- `src/mtgforge/feedback.py`: votes from the demo, in `data/feedback/votes.jsonl`. It is
+- `src/unprinted/feedback.py`: votes from the demo, in `data/feedback/votes.jsonl`. It is
   the only copy: do not delete it.
 - Models in `models/`: `gpt2_cards_<lang>/` and `rnn_names_<lang>.pt`.
-- `src/mtgforge/hub.py`: publishes the model to HF Hub
+- `src/unprinted/hub.py`: publishes the model to HF Hub
   (`AlexDopico/mtgforge-gpt2-cards-en`) if it beats the published one. Token in
   `MTGFORGE_HF_TOKEN` (in `~/.zshrc.local`). Do not publish with `--force` without asking;
   `--force` requires `--notes` (they go to the model card's changelog).
 - `app/streamlit_app.py`: local demo, with votes. `app/gradio_app.py`: public demo for the
-  Hugging Face Space, built and uploaded by `src/mtgforge/space.py` (do not upload without
-  asking). Both draw the cards with `src/mtgforge/render.py`.
+  Hugging Face Space, built and uploaded by `src/unprinted/space.py` (do not upload without
+  asking). Both draw the cards with `src/unprinted/render.py`.
 - `data/` and `models/` are not in git: they are regenerated with the scripts.
 
 ## Commands
@@ -71,9 +72,10 @@ Magic card generator. See `README.md` for the details.
 uv sync --all-groups
 uv run pytest
 uv run ruff check --fix && uv run ruff format
-uv run python -m mtgforge.gpt2.generate -n 5
-uv run python -m mtgforge.eval.metrics --generate 500
+uv run python -m unprinted.gpt2.generate -n 5
+uv run python -m unprinted.eval.metrics --generate 500
 uv run streamlit run app/streamlit_app.py
+uv run --group docs zensical serve
 ```
 
 ## Conventions

@@ -1,7 +1,7 @@
-from mtgforge.eval.score import Candidate
-from mtgforge.gpt2.constrained import GeneratedCard
-from mtgforge.gpt2.selection import Selection
-from mtgforge.render import candidates_html, card_html, mana_html
+from unprinted.eval.score import Candidate
+from unprinted.gpt2.constrained import GeneratedCard
+from unprinted.gpt2.selection import Selection
+from unprinted.render import candidates_html, card_html, mana_html
 
 EVIL = '"><script>alert(1)</script>'
 
@@ -23,7 +23,7 @@ def test_symbols_are_escaped():
 
 
 def test_candidates_are_escaped():
-    from mtgforge.card import Card
+    from unprinted.card import Card
 
     evil = Candidate(Card(EVIL), 0.5, [])
     chosen = Selection(

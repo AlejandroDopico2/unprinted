@@ -10,9 +10,9 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from mtgforge.card import Card  # noqa: E402
-from mtgforge.data.format import SPECIAL_TOKENS  # noqa: E402
-from mtgforge.gpt2.logprob import (  # noqa: E402
+from unprinted.card import Card  # noqa: E402
+from unprinted.data.format import SPECIAL_TOKENS  # noqa: E402
+from unprinted.gpt2.logprob import (  # noqa: E402
     card_log_probs,
     card_sequence,
     masked_mean,

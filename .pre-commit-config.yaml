@@ -5,6 +5,7 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        exclude: ^mkdocs\.yml$ # it has a !!python/name tag, not standard YAML
       - id: check-toml
       - id: check-added-large-files
       - id: check-ast

@@ -5,11 +5,11 @@ The generator is a fake one that returns prepared cards: no model is needed.
 
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.novelty import NoveltyIndex
-from mtgforge.eval.score import judge
-from mtgforge.gpt2.constrained import CardConstraints, GeneratedCard
-from mtgforge.gpt2.selection import (
+from unprinted.card import Card
+from unprinted.eval.novelty import NoveltyIndex
+from unprinted.eval.score import judge
+from unprinted.gpt2.constrained import CardConstraints, GeneratedCard
+from unprinted.gpt2.selection import (
     BestOfGenerator,
     deal,
     format_selection,

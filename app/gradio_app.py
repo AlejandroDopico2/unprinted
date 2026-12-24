@@ -4,7 +4,7 @@
 
 GPT-2 is downloaded from the Hub, always the same version. The name RNN and the real
 cards (needed to score) are read from models/ and data/, which in the Space are filled
-by mtgforge.space. ZeroGPU lends a GPU only while a function decorated with @spaces.GPU
+by unprinted.space. ZeroGPU lends a GPU only while a function decorated with @spaces.GPU
 runs; outside a Space the decorator does nothing.
 """
 
@@ -18,19 +18,19 @@ import gradio as gr
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from mtgforge.card import Card
-from mtgforge.gpt2.constrained import (
+from unprinted.card import Card
+from unprinted.gpt2.constrained import (
     COLOR_ORDER,
     RARITIES,
     CardConstraints,
     ConstrainedGenerator,
     card_types,
 )
-from mtgforge.gpt2.selection import BestOfGenerator, Selection
-from mtgforge.paths import MODELS_DIR
-from mtgforge.render import COLORS, CSS, RARITY_LABELS, candidates_html, card_html
-from mtgforge.rnn.generate import generate_name
-from mtgforge.rnn.model import load_checkpoint
+from unprinted.gpt2.selection import BestOfGenerator, Selection
+from unprinted.paths import MODELS_DIR
+from unprinted.render import COLORS, CSS, RARITY_LABELS, candidates_html, card_html
+from unprinted.rnn.generate import generate_name
+from unprinted.rnn.model import load_checkpoint
 
 MODEL_REPO = "AlexDopico/mtgforge-gpt2-cards-en"
 MODEL_REVISION = "v2"
@@ -142,7 +142,7 @@ PAGE_CSS = """
 .result .pip { display: inline-block; }
 """
 
-INTRO = """# 🃏 MTG Nameforge
+INTRO = """# 🃏 Unprinted
 Invents *Magic: The Gathering* cards with a small GPT-2 fine-tuned on the real ones.
 Several candidates are written for each card: malformed, copied and off-color ones are
 discarded, and the best one is kept."""
@@ -156,7 +156,7 @@ affiliated with or endorsed by Wizards of the Coast, which owns Magic's card nam
 texts. Card data and mana symbols: [Scryfall](https://scryfall.com)."""
 
 
-with gr.Blocks(title="MTG Nameforge") as demo:
+with gr.Blocks(title="Unprinted") as demo:
     gr.Markdown(INTRO)
     with gr.Row():
         with gr.Column(scale=1, min_width=280):

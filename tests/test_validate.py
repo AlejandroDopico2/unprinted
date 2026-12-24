@@ -1,7 +1,7 @@
 import pytest
 
-from mtgforge.card import Card
-from mtgforge.eval.validate import RULES, Violation, cost_problem, validate
+from unprinted.card import Card
+from unprinted.eval.validate import RULES, Violation, cost_problem, validate
 
 # --- Real cards that must not have any hard violation -------------------------------
 
@@ -259,7 +259,7 @@ def test_malformed_pt_is_hard():
 
 
 def test_check_report_counts_and_formats():
-    from mtgforge.eval.check import check
+    from unprinted.eval.check import check
 
     report = check(
         [BEARS, SHOCK, ANCESTRAL_VISION, Card(type_line="Land", mana_cost="{2}")], "t"
@@ -274,7 +274,7 @@ def test_check_report_counts_and_formats():
 
 
 def test_check_cli_sources():
-    from mtgforge.eval.check import parse_args
+    from unprinted.eval.check import parse_args
 
     assert parse_args([]).split == "test" and parse_args([]).generate is None
     args = parse_args(["--generate", "500", "--model", "m", "--temperature", "1.0"])
@@ -294,7 +294,7 @@ def test_check_cli_sources():
 
 
 def test_card_from_generated_text():
-    from mtgforge.eval.check import card_from_text
+    from unprinted.eval.check import card_from_text
 
     text = "<START> <NAME> Shock <COST> {R} <TYPE> Instant <TEXT> ~ deals 2 damage to any target. <RARITY> common <END>"
     card = card_from_text(text)
@@ -305,7 +305,7 @@ def test_card_from_generated_text():
 
 
 def test_one_line_messages():
-    from mtgforge.eval.check import one_line
+    from unprinted.eval.check import one_line
 
     assert one_line("a\n\nb") == "a ⏎ b"
     assert len(one_line("x" * 500)) == 110

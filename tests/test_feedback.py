@@ -1,6 +1,6 @@
 """Votes on the generated cards (feedback.py)."""
 
-from mtgforge.feedback import load_votes, save_vote
+from unprinted.feedback import load_votes, save_vote
 
 ZAP = {"name": "Zap", "text": "Zap — “deals” 2 damage."}
 

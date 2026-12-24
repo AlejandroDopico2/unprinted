@@ -1,5 +1,5 @@
-from mtgforge.card import Card
-from mtgforge.data.format import card_to_text, text_to_card
+from unprinted.card import Card
+from unprinted.data.format import card_to_text, text_to_card
 
 GLISSA = Card(
     name="Glissa, Herald of Predation",
