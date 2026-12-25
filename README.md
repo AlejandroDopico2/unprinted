@@ -1,86 +1,73 @@
 # Unprinted
 
-**Magic cards that were never printed.** A small GPT-2, fine-tuned on 28,000 real cards,
-that invents new ones: name, cost, type, rules text and power/toughness.
+A fine-tuned GPT-2 small model that generates *Magic: The Gathering* cards (name, mana cost, type line, rules text, and power/toughness) trained on ~28,000 real English cards.
 
 ![Three generated cards: Spire Cavalry; Arachnus, the Living Cure; and Daring Operative](docs/assets/cards.png)
 
-*Three cards written by the model, picked by hand from a sample of 40.*
+*Sample output from the model, cherry-picked from a batch of 40.*
 
-[Demo](https://huggingface.co/spaces/AlexDopico/unprinted) ·
-[Documentation](https://unprinted.dopico.dev) ·
-[Model](https://huggingface.co/AlexDopico/mtgforge-gpt2-cards-en)
+[Live demo](https://huggingface.co/spaces/AlexDopico/unprinted) ·
+[Docs](https://unprinted.dopico.dev) ·
+[Model on Hugging Face](https://huggingface.co/AlexDopico/mtgforge-gpt2-cards-en)
 
 ## How it works
 
-A language model writes cards that look right, but some are copies and others break the
-rules of the game. So it writes several, and the code chooses:
+A fine-tuned language model gets the voice of Magic right, but left on its own it still copies real card names, breaks structural rules, or puts off-color effects on a card. Instead of taking the first output, Unprinted generates several candidates per card, filters out invalid ones, and picks the best:
 
 ```mermaid
 flowchart LR
-    A[Your options] --> B[Fine-tuned GPT-2]
+    A[Options] --> B[Fine-tuned GPT-2]
     B --> C[4 candidates]
     C --> D{Filter}
-    D -- malformed, copied,<br>off-color --> X[Discarded,<br>with the reason]
+    D -- malformed, copied,<br>off-color --> X[Discarded,<br>with reason]
     D -- valid --> E[Score]
-    E --> F[Best card]
+    E --> F[Selected card]
 ```
 
-- **Filter**: a creature needs power and toughness, a name cannot already exist, and an
-  effect has to belong to the card's colors, according to a table learned from the real
-  cards.
-- **Score**: coherence (does it sound like Magic?) x novelty (how far is it from the most
-  similar real card?).
-- **Options**: you can fix the name, colors, type, mana value or rarity. More in
-  [How it works](docs/how-it-works.md).
+The filter checks card structure (such as power/toughness only on creatures), rejects existing names and near-copies from the training set, and flags off-color effects using a color-pie table learned from real cards. Surviving candidates are ranked by `coherence × novelty` to balance fluent Magic wording against copying. You can also constrain generation by name, colors, type, mana value, or rarity.
+
+See [How it works](docs/how-it-works.md) for the serialization format, constrained generation, and scoring details.
 
 ## Results
 
-| 200 cards per column | 1 candidate | 4 candidates | 8 candidates |
+Evaluated on 200 generated cards per column (temperature 1.0):
+
+| Metric | 1 candidate | 4 candidates | 8 candidates |
 |---|---|---|---|
-| Without a valid candidate | 27.5 % | **0 %** | 0 % |
-| Names copied from a real card | 14 % | **0 %** | 0 % |
+| No valid candidate | 27.5% | **0%** | 0% |
+| Real card names copied | 14% | **0%** | 0% |
 | Mean score (0 to 1) | 0.76 | **0.97** | 1.00 |
-| Diversity (distinct 3-word sequences) | 0.63 | **0.62** | 0.63 |
+| Diversity (distinct 3-grams) | 0.63 | **0.62** | 0.63 |
 
-Copies disappear by construction, since the filter removes them. What had to be checked is
-that always choosing "the best" does not make the cards more alike, and it does not.
+Copies and malformed cards drop to zero by construction once the filter is in place. The main thing to verify was whether picking the top-scoring candidate would make cards repetitive, and distinct 3-gram diversity stays flat.
 
-**What it does not do yet:** the score does not understand the text. In a first review by
-hand, five cards scored 1.00 and two of them made no sense. The next step is a
-discriminator trained to tell real cards from generated ones.
+**Known limit:** the current score only looks at structure and n-grams, not game logic. In an initial manual review of five cards that scored 1.00, two made no mechanical sense (for instance, fetching an artifact with mana value 2 or less and then checking whether its mana value is 3 or less). Fixing that requires a learned judge before using any score to train the model further. More numbers and analysis in [Evaluation](docs/evaluation.md).
 
-## Run it
+## Quick start
 
-With [uv](https://docs.astral.sh/uv/). It needs the data and the models first: see
-[Training](docs/training.md).
+Requires [uv](https://docs.astral.sh/uv/) plus the local dataset and trained weights (see [Training](docs/training.md)).
 
 ```bash
 uv sync --all-groups
 uv run streamlit run app/streamlit_app.py                      # local demo
-uv run python -m unprinted.gpt2.selection -n 3 --type Creature # command line
+uv run python -m unprinted.gpt2.selection -n 3 --type Creature # CLI generation
 uv run pytest
 ```
 
-There is also a character-level RNN that only invents names (*Invent the name with the RNN*).
+The repo also includes a small character-level RNN for generating card names on their own (available as an option in the demos).
 
 ## Roadmap
 
-- [x] Data pipeline from Scryfall's bulk data
-- [x] Evaluation: structural validator, novelty, diversity and color pie
-- [x] Best-of-N generation: filter, score and choose
-- [ ] Real/generated discriminator as a better score
-- [ ] Color conditioning, so that rare combinations do not have to be forced
+- [x] Data pipeline from Scryfall bulk data
+- [x] Evaluation suite: structural validator, novelty, diversity, and color pie
+- [x] Best-of-N generation: filter, score, and select
+- [ ] Real/generated discriminator as a better judge
+- [ ] Color conditioning so rare combinations do not need forced decoding
 - [ ] Preference training (RFT, DPO, GRPO)
-- [ ] A small modern LLM with LoRA, and illustrations
+- [ ] Modern small LLM with LoRA, plus card illustrations
 
-## License
+## License and disclaimer
 
-The code is under the [MIT license](LICENSE), which does not cover the content of Wizards
-of the Coast.
+The code is released under the [MIT License](LICENSE), which does not cover Wizards of the Coast intellectual property.
 
-## Disclaimer
-
-Non-profit fan project, not affiliated with Wizards of the Coast. Magic's texts and
-illustrations belong to Wizards of the Coast and its artists. The data is obtained from
-Scryfall in accordance with its [API usage policy](https://scryfall.com/docs/api).
+Unprinted is an unofficial, non-profit fan project not affiliated with Wizards of the Coast. *Magic: The Gathering* card text and artwork belong to Wizards of the Coast and its artists. Card data is sourced from Scryfall under its [API usage policy](https://scryfall.com/docs/api).

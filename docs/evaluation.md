@@ -1,58 +1,54 @@
 # Evaluation
 
+Evaluating generated Magic cards is awkward: a card needs to follow strict structural rules and respect the color pie, while still inventing something new. Unprinted tracks offline corpus metrics alongside a best-of-N benchmark.
+
+## Offline metrics
+
 ```bash
-uv run python -m unprinted.eval.check --generate 500      # structural rules: is the card well formed?
-uv run python -m unprinted.eval.metrics --generate 500    # novelty, diversity and color pie
-uv run python -m unprinted.eval.metrics --sample 500      # the same on real cards (reference)
+uv run python -m unprinted.eval.check --generate 500      # structural rules check
+uv run python -m unprinted.eval.metrics --generate 500    # novelty, diversity, and color pie
+uv run python -m unprinted.eval.metrics --sample 500      # same metrics on real cards (baseline)
 ```
 
-- **Structure**: P/T only on creatures, valid costs, existing types...
-- **Novelty**: names and rules copied from the train split.
-- **Diversity**: repetition within the sample, and type, color and cost distributions
-  compared with train.
-- **Color pie**: effects that do not belong to the card's colors, with an effect x color
-  table learned from train.
+The suite covers four areas:
 
-### Best-of-N
+- **Structure**: power/toughness only on creatures, valid mana costs, recognized card types, and well-formed fields.
+- **Novelty**: exact name copies and near-duplicate rules text compared against the training split.
+- **Diversity**: distinct n-gram ratios within the generated sample, plus type, color, and mana-value distributions compared against training data.
+- **Color pie**: flags effects that rarely or never appear in the card's colors, using an effect-by-color table learned from the training split.
 
-Several candidates are generated for each card shown, and the best one is kept:
+## Best-of-N scoring
 
 ```bash
-uv run python -m unprinted.gpt2.selection -n 3 --type Creature   # generate and choose
+uv run python -m unprinted.gpt2.selection -n 3 --type Creature   # generate and rank
 uv run python -m unprinted.eval.best_of --cards 200              # compare N = 1, 4, 8
-uv run python -m unprinted.gpt2.logprob                          # log-probability of the rules text
+uv run python -m unprinted.gpt2.logprob                          # rules-text log-probability
 ```
 
-`unprinted/eval/score.py` works in two steps:
+`src/unprinted/eval/score.py` first applies the filter (structure, copies, color pie) and then ranks surviving candidates by `coherence × novelty` (see [How it works](how-it-works.md#best-of-n-selection)).
 
-1. **Filter**: malformed, copied or off-color cards are rejected, with the reason.
-2. **Score**: coherence (do its 3-word sequences appear in real cards?) x novelty (how
-   different is it from the most similar real card?).
-
-The score does not understand the text: a card can score 1.00 and make
-little sense. The log-probability is only a measurement and is not part of the score: it
-favors the most repeated texts.
+Rules-text log-probability (`unprinted.gpt2.logprob`) is measured separately and deliberately left out of the score: it rewards common boilerplate and pushes selection toward generic, repetitive cards.
 
 ## Results
 
-| 200 cards per column | 1 candidate | 4 candidates | 8 candidates |
+200 generated cards per column, temperature 1.0:
+
+| Metric | 1 candidate | 4 candidates | 8 candidates |
 |---|---|---|---|
-| Without a valid candidate | 27.5 % | **0 %** | 0 % |
-| Names copied from a real card | 14 % | **0 %** | 0 % |
+| No valid candidate | 27.5% | **0%** | 0% |
+| Real card names copied | 14% | **0%** | 0% |
 | Mean score (0 to 1) | 0.76 | **0.97** | 1.00 |
-| Diversity (distinct 3-word sequences) | 0.63 | **0.62** | 0.63 |
+| Diversity (distinct 3-grams) | 0.63 | **0.62** | 0.63 |
 
-Temperature 1.0. Copies disappear by construction; diversity had to be checked, and it does
-not go down. Four candidates are enough: with eight, the score has almost nothing left to
-improve.
+Four candidates are the sweet spot: invalid outputs and copied names disappear without hurting 3-gram diversity, and doubling to eight leaves almost no headroom left in the score.
 
-As a reference, 87 % of the real cards of the test split pass the filter, with a mean score
-of 0.74. A generated card scoring more than a real one does not mean it is better: the
-score rewards common wording.
+As a sanity check, 87% of real cards in the test split pass the same filter, with a mean score of 0.74. Generated cards outscoring real ones does not mean they are better cards—it just reflects that n-gram coherence rewards familiar wording over unusual real designs.
 
-## What the score misses
+## Where the score falls short
 
-It does not see errors of meaning. In a first review by hand, five cards scored 1.00 and
-two of them made no sense, such as a condition that is always true. That is why the next
-step is a discriminator, before using any score to train the model: it would learn to
-exploit its holes.
+The score has no understanding of game logic or card semantics. In a first manual check of five generated cards that all scored 1.00, two did not make sense mechanically:
+
+- One fetched an artifact with mana value 2 or less, then checked whether its mana value was 3 or less (a condition that is always true).
+- Another checked whether a 2/2 creature had power 2 or greater, which only fails if something shrinks it first.
+
+GPT-2 small writes clause by clause: each piece looks like valid Magic templating, even when two clauses contradict or make each other redundant. Because of this, the next milestone is training a real-vs-generated discriminator and validating it against human votes before using any automated reward for RFT, DPO, or GRPO—otherwise reinforcement learning would simply learn to exploit the score's blind spots.
