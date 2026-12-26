@@ -10,6 +10,7 @@ what a good card is; here they are put together. English only, like the scoring.
 
 import argparse
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from unprinted.card import Card
@@ -21,6 +22,8 @@ from unprinted.gpt2.constrained import (
     ConstrainedGenerator,
     GeneratedCard,
 )
+
+CardScorer = Callable[[list[Card]], list[float]]
 
 
 @dataclass(frozen=True)
@@ -63,14 +66,23 @@ def select(
     constraints: CardConstraints,
     index: NoveltyIndex,
     pie: ColorPie,
+    scorer: CardScorer | None = None,
 ) -> Selection:
     """Judges the cards of a group (`judge_request`) and chooses the best (`best_of`).
 
+    When `scorer` is given (e.g. the real/generated discriminator), each candidate's score
+    is multiplied by its `scorer` value in a single batch call.
     GeneratedCard.card is a dict and the scoring works with Card: Card.from_dict.
     """
     candidates = [
         judge_request(Card.from_dict(c.card), constraints, index, pie) for c in group
     ]
+    if scorer is not None:
+        extra = scorer([c.card for c in candidates])
+        candidates = [
+            dataclasses.replace(c, score=c.score * s)
+            for c, s in zip(candidates, extra, strict=True)
+        ]
     best = best_of(candidates)
     i = candidates.index(best)
     return Selection(
@@ -87,21 +99,30 @@ class BestOfGenerator:
         index: NoveltyIndex,
         pie: ColorPie,
         candidates: int = 4,
+        scorer: CardScorer | None = None,
     ):
         self.generator = generator
         self.index = index
         self.pie = pie
         self.candidates = candidates  # N: cards generated for each card shown
+        self.scorer = scorer
 
     @classmethod
-    def from_train(cls, generator: ConstrainedGenerator, candidates: int = 4):
+    def from_train(
+        cls,
+        generator: ConstrainedGenerator,
+        candidates: int = 4,
+        scorer: CardScorer | None = None,
+    ):
         """With the index and the color pie of the train split (it takes a few
         seconds: better do it only once)."""
         from unprinted.data.build import load_cards
         from unprinted.eval.check import to_card
 
         train = [to_card(r) for r in load_cards("en", "train")]
-        return cls(generator, NoveltyIndex(train), learn_pie(train), candidates)
+        return cls(
+            generator, NoveltyIndex(train), learn_pie(train), candidates, scorer=scorer
+        )
 
     def generate(
         self, constraints: CardConstraints, n: int = 3, temperature: float = 1.0
@@ -113,7 +134,10 @@ class BestOfGenerator:
         2. `deal` it into n groups and `select` from each one.
         """
         pool = self.generator.generate(constraints, n * self.candidates, temperature)
-        return [select(g, constraints, self.index, self.pie) for g in deal(pool, n)]
+        return [
+            select(g, constraints, self.index, self.pie, scorer=self.scorer)
+            for g in deal(pool, n)
+        ]
 
 
 # --- Command line (done) ------------------------------------------------------------
@@ -148,6 +172,13 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--colors", help='"WU"; "" for colorless. Default: any')
     parser.add_argument("--type", default="", help="Creature, Instant...")
     parser.add_argument("--subtype", default="")
+    parser.add_argument(
+        "--discriminator",
+        nargs="?",
+        const="models/discriminator_en",
+        default=None,
+        help="Optional discriminator checkpoint folder to multiply into the score",
+    )
     args = parser.parse_args(argv)
 
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -159,13 +190,27 @@ def main(argv: list[str] | None = None):
         AutoModelForCausalLM.from_pretrained(model_dir, device_map="auto").eval(),
         AutoTokenizer.from_pretrained(model_dir),
     )
+    scorer = None
+    if args.discriminator:
+        from transformers import AutoModelForSequenceClassification
+
+        from unprinted.discriminator.train import score_cards
+
+        disc_tok = AutoTokenizer.from_pretrained(args.discriminator)
+        disc_model = AutoModelForSequenceClassification.from_pretrained(
+            args.discriminator, device_map="auto"
+        ).eval()
+
+        def scorer(cards: list[Card]) -> list[float]:
+            return score_cards(cards, disc_model, disc_tok)
+
     constraints = CardConstraints(
         name=args.name,
         colors=None if args.colors is None else set(args.colors.upper()),
         card_type=args.type,
         subtype=args.subtype,
     )
-    best_of_n = BestOfGenerator.from_train(generator, args.candidates)
+    best_of_n = BestOfGenerator.from_train(generator, args.candidates, scorer=scorer)
     for selection in best_of_n.generate(constraints, args.n, args.temperature):
         print(format_selection(selection))
         print("-" * 60)

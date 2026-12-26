@@ -122,6 +122,23 @@ def test_select_falls_back_to_the_least_bad():
     assert rules(selection.verdict) == ["structure.creature_without_pt"]
 
 
+def test_select_with_scorer_breaks_ties_and_multiplies_score():
+    good_a = generated("Good A")
+    good_b = generated("Good B")
+    # Both have identical quality; the scorer prefers Good B.
+    weights = {"Good A": 0.2, "Good B": 0.9}
+    selection = select(
+        [good_a, good_b],
+        ANY,
+        INDEX,
+        PIE,
+        scorer=lambda cards: [weights[c.name] for c in cards],
+    )
+    assert selection.generated is good_b
+    assert selection.verdict.score == pytest.approx(judge_score(good_b) * 0.9)
+    assert selection.others[0].score == pytest.approx(judge_score(good_a) * 0.2)
+
+
 def test_select_uses_the_constraints():
     group = [SIMPLE, COPIED_NAME]
     assert select(group, ANY, INDEX, PIE).generated is SIMPLE

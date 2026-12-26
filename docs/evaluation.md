@@ -51,4 +51,24 @@ The score has no understanding of game logic or card semantics. In a first manua
 - One fetched an artifact with mana value 2 or less, then checked whether its mana value was 3 or less (a condition that is always true).
 - Another checked whether a 2/2 creature had power 2 or greater, which only fails if something shrinks it first.
 
-GPT-2 small writes clause by clause: each piece looks like valid Magic templating, even when two clauses contradict or make each other redundant. Because of this, the next milestone is training a real-vs-generated discriminator and validating it against human votes before using any automated reward for RFT, DPO, or GRPO—otherwise reinforcement learning would simply learn to exploit the score's blind spots.
+GPT-2 small writes clause by clause: each piece looks like valid Magic templating, even when two clauses contradict or make each other redundant.
+
+## Real-vs-generated discriminator
+
+To catch flaws that n-grams miss, `unprinted.discriminator` trains a bidirectional encoder (`distilroberta-base`) to tell real cards from GPT-2 outputs:
+
+```bash
+uv run python -m unprinted.discriminator.dataset --train-n 28000 --val-n 1500 --test-n 1500
+uv run python -m unprinted.discriminator.train --epochs 6 --batch-size 64
+uv run python -m unprinted.gpt2.selection -n 3 --discriminator
+```
+
+Two details keep the classifier from taking shortcuts: negatives are filtered through `eval.score.reject_reasons` first (hard negatives, so it cannot just re-learn the structural validator), and `<NAME>` is stripped from the input (so it cannot memorize real card names).
+
+On a balanced 3,000-card test split (1,500 real + 1,500 filtered generated):
+
+- **Test accuracy**: `71.4%` · **ROC-AUC**: `0.795` (`0.820` within creatures alone, `0.795` within instants).
+- **Length shortcut check**: `corr(P(real), length) = -0.005`.
+- **Best-of-4 reranking (`quality × P(real)`, 200 cards, T=1.0)**: changes the winning candidate in `58.5%` of groups, raises mean `P(real)` from `0.232` to `0.428`, and increases `distinct-3` diversity from `0.626` to `0.667`.
+
+Before using this judge as a reward for DPO or GRPO, the remaining check is measuring agreement against a larger batch of human votes collected in the local demo.

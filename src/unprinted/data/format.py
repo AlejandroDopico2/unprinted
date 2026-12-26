@@ -24,7 +24,7 @@ SELF_REF = "~"
 
 _CHAR_MAP = str.maketrans(
     {
-        " ": "\n",
+        "\u2028": "\n",  # Unicode line separator
         "―": "—",  # horizontal bar -> em dash
         "–": "—",
         "−": "-",  # minus sign on planeswalkers

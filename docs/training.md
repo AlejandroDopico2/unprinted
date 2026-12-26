@@ -19,7 +19,7 @@ The 90/5/5 train/val/test split is deterministic by `oracle_id`. Cards are seria
 ## Fine-tuning GPT-2
 
 ```bash
-uv run python -m unprinted.gpt2.train                     # -> models/gpt2_cards_en (~10 min on an RTX 3080 Ti)
+uv run python -m unprinted.gpt2.train                     # -> models/gpt2_cards_en (~10 min on a local GPU)
 uv run python -m unprinted.gpt2.generate -n 5
 uv run python -m unprinted.gpt2.generate --prompt "<START> <NAME> Abyssal Dragon <COST> {4}{B}{R}"
 ```
@@ -35,6 +35,15 @@ uv run python -m unprinted.rnn.tune --trials 30           # Optuna hyperparamete
 ```
 
 Each checkpoint bundles the weights, character vocabulary, and hyperparameters in a single `.pt` file.
+
+## Real-vs-generated discriminator
+
+```bash
+uv run python -m unprinted.discriminator.dataset          # -> data/processed/discriminator_en.jsonl
+uv run python -m unprinted.discriminator.train            # -> models/discriminator_en
+```
+
+Fine-tunes `distilroberta-base` (configurable with `--base-model`) on balanced real cards vs. filtered GPT-2 outputs without `<NAME>`, selecting the best checkpoint by validation ROC-AUC.
 
 ## Publishing to Hugging Face Hub
 
