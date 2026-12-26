@@ -41,7 +41,7 @@ Evaluated on 200 generated cards per column (temperature 1.0):
 
 Copies and malformed cards drop to zero by construction once the filter is in place. The main thing to verify was whether picking the top-scoring candidate would make cards repetitive, and distinct 3-gram diversity stays flat.
 
-**Known limit:** the current score only looks at structure and n-grams, not game logic. In an initial manual review of five cards that scored 1.00, two made no mechanical sense (for instance, fetching an artifact with mana value 2 or less and then checking whether its mana value is 3 or less). Fixing that requires a learned judge before using any score to train the model further. More numbers and analysis in [Evaluation](docs/evaluation.md).
+**Known limit:** the n-gram score only looks at structure and phrasing, not game logic—in an initial manual check of five cards that scored 1.00, two had redundant or nonsensical conditions. A real-vs-generated `distilroberta-base` discriminator (`0.795` ROC-AUC on filtered test cards, available via `--discriminator`) addresses part of this gap; next up is color conditioning and validating the judge against a larger set of human votes. More details in [Evaluation](docs/evaluation.md).
 
 ## Quick start
 
@@ -61,7 +61,7 @@ The repo also includes a small character-level RNN for generating card names on 
 - [x] Data pipeline from Scryfall bulk data
 - [x] Evaluation suite: structural validator, novelty, diversity, and color pie
 - [x] Best-of-N generation: filter, score, and select
-- [ ] Real/generated discriminator as a better judge
+- [x] Real/generated discriminator as a better judge
 - [ ] Color conditioning so rare combinations do not need forced decoding
 - [ ] Preference training (RFT, DPO, GRPO)
 - [ ] Modern small LLM with LoRA, plus card illustrations
