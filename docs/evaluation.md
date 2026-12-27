@@ -72,3 +72,16 @@ On a balanced 3,000-card test split (1,500 real + 1,500 filtered generated):
 - **Best-of-4 reranking (`quality × P(real)`, 200 cards, T=1.0)**: changes the winning candidate in `58.5%` of groups, raises mean `P(real)` from `0.232` to `0.428`, and increases `distinct-3` diversity from `0.626` to `0.667`.
 
 Before using this judge as a reward for DPO or GRPO, the remaining check is measuring agreement against a larger batch of human votes collected in the local demo.
+
+## Color conditioning (v2 vs. v3)
+
+Adding `<COLORS>` at the start of each sequence (`v3`) keeps unconditioned quality on par with `v2` (500 cards, temperature 1.0, seed 0):
+
+| Metric | v2 (no `<COLORS>`) | v3 (`<COLORS>` prefix) |
+|---|---|---|
+| Hard structural violations | 0.0% | **0.0%** |
+| Color distribution distance to train (TV) | 0.119 | **0.099** |
+| Repeated names in sample | 2.4% | **1.2%** |
+| Diversity (distinct 3-grams) | 0.507 | 0.497 |
+
+The main gain is on constrained requests. Generating 3 white-blue creatures (`--colors WU --type Creature`, best-of-4) dropped from **19.3 s** to **8.4 s** total (including model and index loading), raised filter acceptance from 8/12 to **11/12** candidates with 0 copied names, and eliminated off-theme names caused by forced decoding.

@@ -1,5 +1,7 @@
+from unprinted.data.format import END, FIELDS, START
 from unprinted.gpt2.constrained import (
     CardConstraints,
+    ConstrainedGenerator,
     card_types,
     cost_colors,
     is_land,
@@ -94,3 +96,114 @@ def test_fallback_cost_satisfies_constraints():
     assert c.fallback_cost() == "{2}{U}{B}"
     assert c.cost_ok(c.fallback_cost())
     assert CardConstraints(colors=set(), mana_value=0).fallback_cost() == "{0}"
+
+
+# --- ConstrainedGenerator with and without <COLORS> ---------------------------------
+
+
+class _FakeTokenizer:
+    def __init__(self, *, with_colors: bool):
+        tokens = [
+            START,
+            END,
+            *[v for k, v in FIELDS.items() if with_colors or k != "colors"],
+        ]
+        self._vocab = {t: i for i, t in enumerate(tokens)}
+
+    def get_vocab(self):
+        return self._vocab
+
+    def convert_tokens_to_ids(self, token):
+        return self._vocab.get(token, -1)
+
+
+def test_sample_free_uses_colors_prefix_when_supported():
+    gen = ConstrainedGenerator(None, _FakeTokenizer(with_colors=True))
+    seen_prompts = []
+
+    def fake_sample(prompt, n, temperature, stops, max_new_tokens=256):
+        seen_prompts.append(prompt)
+        return [
+            (
+                "Sky Knight <COST> {1}{W}{U} <TYPE> Creature — Knight <PT> 2/2 <TEXT> Flying. <RARITY> common",
+                END,
+            )
+        ]
+
+    gen._sample = fake_sample
+    cards = gen.sample_free(
+        CardConstraints(colors={"U", "W"}, card_type="Creature"),
+        temperature=1.0,
+        n=1,
+        max_rounds=1,
+    )
+    assert len(cards) == 1
+    assert not cards[0].forced
+    assert seen_prompts == ["<START> <COLORS> WU <NAME>"]
+
+
+def test_sample_free_combines_colors_and_name_without_duplicating_name_marker():
+    gen = ConstrainedGenerator(None, _FakeTokenizer(with_colors=True))
+    seen_prompts = []
+
+    def fake_sample(prompt, n, temperature, stops, max_new_tokens=256):
+        seen_prompts.append(prompt)
+        return [
+            (
+                "{1}{W}{U} <TYPE> Creature — Knight <PT> 2/2 <TEXT> Flying. <RARITY> common",
+                END,
+            )
+        ]
+
+    gen._sample = fake_sample
+    cards = gen.sample_free(
+        CardConstraints(colors={"W", "U"}, name="Sky Knight"),
+        temperature=1.0,
+        n=1,
+        max_rounds=1,
+    )
+    assert len(cards) == 1
+    assert seen_prompts == ["<START> <COLORS> WU <NAME> Sky Knight <COST>"]
+
+
+def test_sample_free_legacy_model_without_colors_keeps_old_prefix():
+    gen = ConstrainedGenerator(None, _FakeTokenizer(with_colors=False))
+    assert not gen.has_colors
+    assert FIELDS["colors"] not in gen.marker_ids
+    seen_prompts = []
+
+    def fake_sample(prompt, n, temperature, stops, max_new_tokens=256):
+        seen_prompts.append(prompt)
+        return [
+            (
+                "<NAME> Sky Knight <COST> {1}{W}{U} <TYPE> Creature — Knight <PT> 2/2 <TEXT> Flying. <RARITY> common",
+                END,
+            )
+        ]
+
+    gen._sample = fake_sample
+    gen.sample_free(
+        CardConstraints(colors={"W", "U"}), temperature=1.0, n=1, max_rounds=1
+    )
+    assert seen_prompts == ["<START>"]
+
+
+def test_sample_forced_starts_with_colors_when_supported():
+    gen = ConstrainedGenerator(None, _FakeTokenizer(with_colors=True))
+    seen_prompts = []
+
+    def fake_sample(prompt, n, temperature, stops, max_new_tokens=256):
+        seen_prompts.append(prompt)
+        if prompt.endswith("<NAME>"):
+            return [("Sky Knight", "<COST>")]
+        if prompt.endswith("<COST>"):
+            return [("{1}{W}{U}", "<TYPE>")]
+        return [("<PT> 2/2 <TEXT> Flying. <RARITY> common", END)]
+
+    gen._sample = fake_sample
+    result = gen.sample_forced(
+        CardConstraints(colors={"U", "W"}, card_type="Creature"), temperature=1.0
+    )
+    assert result.forced
+    assert seen_prompts[0] == "<START> <COLORS> WU <NAME>"
+    assert result.card["colors"] == "WU"

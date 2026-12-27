@@ -1,5 +1,6 @@
 from unprinted.data.format import (
     card_to_text,
+    format_colors,
     normalize,
     normalize_rules_text,
     replace_self_references,
@@ -71,11 +72,54 @@ def test_self_references():
 def test_card_to_text_field_order():
     text = card_to_text(GERALF)
     assert text.startswith(
-        "<START> <NAME> Geralf, suturador visionario <COST> {2}{U} <TYPE>"
+        "<START> <COLORS> U <NAME> Geralf, suturador visionario <COST> {2}{U} <TYPE>"
     )
     assert "<PT> 1/4 <TEXT>" in text
     assert text.endswith("<RARITY> rare <END>")
     assert "<LOYALTY>" not in text
+
+
+def test_format_colors_order_dedup_and_colorless():
+    assert format_colors(["U", "W"]) == "WU"
+    assert format_colors(["R", "G", "W", "B", "U"]) == "WUBRG"
+    assert format_colors(["R", "R"]) == "R"
+    assert format_colors([]) == "C"
+    assert format_colors(None) == "C"
+
+
+def test_card_to_text_colors_for_lands_artifacts_and_hybrids():
+    land = {
+        "name": "Hallowed Fountain",
+        "mana_cost": "",
+        "type_line": "Land — Plains Island",
+        "colors": [],
+        "color_identity": ["U", "W"],
+        "text": "({T}: Add {W} or {U}.)",
+        "rarity": "rare",
+    }
+    assert card_to_text(land).startswith("<START> <COLORS> WU <NAME> Hallowed Fountain")
+
+    artifact = {
+        "name": "Sol Ring",
+        "mana_cost": "{1}",
+        "type_line": "Artifact",
+        "colors": [],
+        "color_identity": [],
+        "text": "{T}: Add {C}{C}.",
+        "rarity": "uncommon",
+    }
+    assert card_to_text(artifact).startswith("<START> <COLORS> C <NAME> Sol Ring")
+
+    hybrid = {
+        "name": "Kitchen Finks",
+        "mana_cost": "{1}{G/W}{G/W}",
+        "type_line": "Creature — Ouphe",
+        "power": "3",
+        "toughness": "2",
+        "text": "Persist",
+        "rarity": "uncommon",
+    }
+    assert card_to_text(hybrid).startswith("<START> <COLORS> WG <NAME> Kitchen Finks")
 
 
 def test_roundtrip():
