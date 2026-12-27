@@ -17,7 +17,7 @@ import random
 import re
 from dataclasses import dataclass
 
-from unprinted.data.format import END, FIELDS, START, text_to_card
+from unprinted.data.format import END, FIELDS, START, format_colors, text_to_card
 from unprinted.lang import DEFAULT_LANG, get_language
 
 COLOR_ORDER = "WUBRG"
@@ -140,10 +140,12 @@ class ConstrainedGenerator:
         before falling back to forced mode (lower them on CPU)."""
         self.model = model
         self.tokenizer = tokenizer
+        self.has_colors = FIELDS["colors"] in tokenizer.get_vocab()
         self.batch_size = batch_size
         self.max_rounds = max_rounds
+        markers = [v for k, v in FIELDS.items() if self.has_colors or k != "colors"]
         self.marker_ids = {
-            t: tokenizer.convert_tokens_to_ids(t) for t in [*FIELDS.values(), END]
+            t: tokenizer.convert_tokens_to_ids(t) for t in [*markers, END]
         }
 
     def _sample(self, prompt, n, temperature, stops, max_new_tokens=256):
@@ -181,11 +183,15 @@ class ConstrainedGenerator:
         batch_size = batch_size or self.batch_size
         max_rounds = max_rounds or self.max_rounds
         prefix = START
+        if self.has_colors and constraints.colors is not None:
+            prefix += f" {FIELDS['colors']} {format_colors(constraints.colors)} {FIELDS['name']}"
         if constraints.name:
             # The field is closed with the next marker so that the model does not
             # extend the name. Lands have no cost: they go straight to the type.
             next_field = "type_line" if constraints.wants_land() else "mana_cost"
-            prefix += f" {FIELDS['name']} {constraints.name} {FIELDS[next_field]}"
+            if FIELDS["name"] not in prefix:
+                prefix += f" {FIELDS['name']}"
+            prefix += f" {constraints.name} {FIELDS[next_field]}"
         accepted: dict[str, GeneratedCard] = {}
         for _ in range(max_rounds):
             for text, stop in self._sample(prefix, batch_size, temperature, [END]):
@@ -201,7 +207,16 @@ class ConstrainedGenerator:
 
     def sample_forced(self, constraints, temperature, candidates=16) -> GeneratedCard:
         all_markers = list(self.marker_ids)
-        text = f"{START} {FIELDS['name']}"
+        if self.has_colors:
+            if constraints.colors is not None:
+                text = f"{START} {FIELDS['colors']} {format_colors(constraints.colors)} {FIELDS['name']}"
+            else:
+                color, _ = self._sample(
+                    f"{START} {FIELDS['colors']}", 1, temperature, all_markers
+                )[0]
+                text = f"{START} {FIELDS['colors']} {color} {FIELDS['name']}"
+        else:
+            text = f"{START} {FIELDS['name']}"
         if constraints.name:
             text += f" {constraints.name}"
         else:

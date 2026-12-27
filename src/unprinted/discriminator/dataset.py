@@ -49,6 +49,8 @@ def format_for_discriminator(card: Card | dict, *, include_name: bool = False) -
     for field, tag in FIELDS.items():
         if not include_name and field == "name":
             continue
+        if field == "colors":
+            continue
 
         if card.get(field):
             parts.append(f"{tag} {card.get(field, '')}")

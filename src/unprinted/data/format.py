@@ -6,6 +6,7 @@ import re
 # and type go before the text so that the text is conditioned on them.
 START, END = "<START>", "<END>"
 FIELDS = {
+    "colors": "<COLORS>",
     "name": "<NAME>",
     "mana_cost": "<COST>",
     "type_line": "<TYPE>",
@@ -16,6 +17,8 @@ FIELDS = {
     "rarity": "<RARITY>",
 }
 SPECIAL_TOKENS = [START, END, *FIELDS.values()]
+
+COLOR_ORDER = "WUBRG"
 
 # Cards refer to themselves by name ("Lightning Bolt deals 3 damage..."). We replace it
 # with "~" (Scryfall's convention) so that the model does not have to copy the name and
@@ -89,7 +92,23 @@ def card_fields(card: dict) -> dict[str, str]:
     pt = ""
     if card.get("power") or card.get("toughness"):
         pt = f"{card.get('power', '')}/{card.get('toughness', '')}"
+
+    if card.get("colors"):
+        colors = format_colors(card.get("colors"))
+    elif card.get("color_identity") and not card.get("mana_cost"):
+        colors = format_colors(card["color_identity"])
+    elif card.get("mana_cost"):
+        pips = [
+            c
+            for sym in re.findall(r"\{([^}]+)\}", card["mana_cost"])
+            for c in sym.split("/")
+        ]
+        colors = format_colors(pips)
+    else:
+        colors = "C"
+
     return {
+        "colors": colors,
         "name": card.get("name", ""),
         "mana_cost": card.get("mana_cost", ""),
         "type_line": card.get("type_line", ""),
@@ -131,3 +150,14 @@ def text_to_card(text: str) -> dict[str, str]:
     if "text" in card and card.get("name"):
         card["text"] = card["text"].replace(SELF_REF, short_name(card["name"]))
     return card
+
+
+def format_colors(colors: list[str]) -> str:
+    if not colors:
+        return "C"
+
+    ordered = "".join(c for c in COLOR_ORDER if c in colors)
+    if not ordered:
+        return "C"
+
+    return ordered

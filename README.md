@@ -62,7 +62,7 @@ The repo also includes a small character-level RNN for generating card names on 
 - [x] Evaluation suite: structural validator, novelty, diversity, and color pie
 - [x] Best-of-N generation: filter, score, and select
 - [x] Real/generated discriminator as a better judge
-- [ ] Color conditioning so rare combinations do not need forced decoding
+- [x] Color conditioning so rare combinations do not need forced decoding
 - [ ] Preference training (RFT, DPO, GRPO)
 - [ ] Modern small LLM with LoRA, plus card illustrations
 
