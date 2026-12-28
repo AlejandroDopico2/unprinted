@@ -33,7 +33,7 @@ from unprinted.rnn.generate import generate_name
 from unprinted.rnn.model import load_checkpoint
 
 MODEL_REPO = "AlexDopico/mtgforge-gpt2-cards-en"
-MODEL_REVISION = "v2"
+MODEL_REVISION = "v4"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 # Each visitor has a few minutes of GPU per day: a request has to be cheap.
