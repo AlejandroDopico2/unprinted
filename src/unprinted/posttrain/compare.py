@@ -44,11 +44,13 @@ def main(argv: list[str] | None = None) -> None:
     train = [to_card(r) for r in load_cards("en", "train")]
     score_fn = load_reward_fn(args.discriminator)
 
+    train_mythic = sum((c.rarity or "").lower() == "mythic" for c in train) / len(train)
+
     header = (
-        "| Model | Accepted | Copied name | Off-color | Distinct-3 | "
+        "| Model | Accepted | Copied name | Off-color | Mythic | Distinct-3 | "
         "Mean P(real) | Mean reward |"
     )
-    sep = "|---|---:|---:|---:|---:|---:|---:|"
+    sep = "|---|---:|---:|---:|---:|---:|---:|---:|"
     rows = [header, sep]
 
     for model_dir in args.models:
@@ -70,6 +72,7 @@ def main(argv: list[str] | None = None) -> None:
             sum(any(r.rule == "color_pie.off_color" for r in s.reasons) for s in scored)
             / n
         )
+        mythic = sum((s.card.rarity or "").lower() == "mythic" for s in scored) / n
         div = diversity([s.card for s in scored], train)
         mean_p = sum(s.p_real for s in scored) / n
         mean_r = sum(s.reward for s in scored) / n
@@ -77,11 +80,13 @@ def main(argv: list[str] | None = None) -> None:
         name = Path(model_dir).name
         rows.append(
             f"| {name} | {100 * accepted:.1f}% | {100 * copied_name:.1f}% | "
-            f"{100 * off_color:.1f}% | {div.distinct_3:.3f} | {mean_p:.3f} | {mean_r:.3f} |"
+            f"{100 * off_color:.1f}% | {100 * mythic:.1f}% | {div.distinct_3:.3f} | "
+            f"{mean_p:.3f} | {mean_r:.3f} |"
         )
 
     print(
-        f"\nN=1 comparison ({args.cards} cards, T={args.temperature}, seed={args.seed}):\n"
+        f"\nN=1 comparison ({args.cards} cards, T={args.temperature}, seed={args.seed}; "
+        f"train mythic={100 * train_mythic:.1f}%):\n"
     )
     print("\n".join(rows))
 
