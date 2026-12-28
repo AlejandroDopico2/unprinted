@@ -1,11 +1,19 @@
-"""Tests for GRPO primitives: group advantages, Schulman KL, and clipped GRPO loss."""
+"""Tests for GRPO primitives: group advantages, Schulman KL, and clipped GRPO loss.
+
+Skipped in CI when torch is not installed.
+"""
 
 import math
 
 import pytest
-import torch
 
-from unprinted.posttrain.grpo import group_advantages, grpo_loss, kl_penalty
+torch = pytest.importorskip("torch")
+
+from unprinted.posttrain.grpo import (  # noqa: E402
+    group_advantages,
+    grpo_loss,
+    kl_penalty,
+)
 
 
 def test_group_advantages_zero_mean_unit_std_per_group():
