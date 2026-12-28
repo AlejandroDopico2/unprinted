@@ -85,3 +85,32 @@ Adding `<COLORS>` at the start of each sequence (`v3`) keeps unconditioned quali
 | Diversity (distinct 3-grams) | 0.507 | 0.497 |
 
 The main gain is on constrained requests. Generating 3 white-blue creatures (`--colors WU --type Creature`, best-of-4) dropped from **19.3 s** to **8.4 s** total (including model and index loading), raised filter acceptance from 8/12 to **11/12** candidates with 0 copied names, and eliminated off-theme names caused by forced decoding.
+
+## Post-training (SFT → RFT → DPO → GRPO)
+
+Starting from the color-conditioned SFT checkpoint (`v3`), we trained three post-training methods with the same shared reward (`quality × P(real)` when accepted, `0` when rejected) and a comparable ~12k-card sample budget, then evaluated every checkpoint at **`N=1` (no best-of-N)** on 500 cards (`T=1.0`, `seed=0`; real training set has `6.0%` mythics):
+
+```bash
+uv run python -m unprinted.posttrain.compare \
+  models/gpt2_cards_en \
+  models/gpt2_cards_en_rft \
+  models/gpt2_cards_en_dpo \
+  models/gpt2_cards_en_grpo \
+  models/gpt2_cards_en_grpo_kl
+```
+
+| Model | Accepted | Copied name | Off-color | Mythic | Distinct-3 | Mean P(real) | Mean reward |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SFT (`v3`) | 66.8% | 20.0% | 4.4% | 7.0% | 0.497 | 0.340 | 0.175 |
+| RFT | 71.8% | 17.0% | 1.8% | 10.0% | 0.478 | 0.369 | 0.217 |
+| **DPO (`β=0.1`)** | **84.4%** | **11.6%** | **1.8%** | **11.0%** | **0.527** | **0.488** | **0.390** |
+| GRPO (`β=0.04`, unregularized) | 86.8% | 8.6% | 1.8% | **94.6%** | 0.577 | 0.809 | 0.645 |
+| GRPO (`β=0.20`, KL-regularized) | 79.2% | 13.8% | 2.6% | 13.8% | 0.538 | 0.528 | 0.379 |
+
+Key takeaways:
+
+- **RFT** improves acceptance and cuts off-color errors in half, but narrows lexical diversity (`distinct-3`: `0.497 → 0.478`) because it only imitates its own top samples with no negative gradient.
+- **DPO** more than doubles mean reward (`0.175 → 0.390`), lifts `N=1` acceptance to `84.4%`, nearly halves name copying (`20.0% → 11.6%`), and *increases* diversity (`0.497 → 0.527`) while keeping rarities balanced (`11.0%` mythics).
+- **GRPO and Goodhart's Law**: with a loose KL tether (`β=0.04`) and dropout enabled during policy updates, online RL exploited the discriminator and the simple-card penalty by collapsing rarity to **`94.6%` mythic**—inflating `P(real)` to `0.809` while producing cards with subtle mechanical glitches (such as `{X}` in the mana cost unused in the rules text). Disabling policy dropout (`clip` dropped from `~20%` to `0.2%`, `kl ≈ 0.021`) and tightening `β` to `0.20` immediately fixed the rarity collapse (`13.8%` mythics, `reward = 0.379`).
+
+**DPO** (`v4`) is promoted as the default checkpoint because it achieves the highest clean `N=1` acceptance and reward with the lowest copy rate and simplest training loop.

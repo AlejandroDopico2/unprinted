@@ -41,7 +41,7 @@ Evaluated on 200 generated cards per column (temperature 1.0):
 
 Copies and malformed cards drop to zero by construction once the filter is in place. The main thing to verify was whether picking the top-scoring candidate would make cards repetitive, and distinct 3-gram diversity stays flat.
 
-**Known limit:** the n-gram score only looks at structure and phrasing, not game logic—in an initial manual check of five cards that scored 1.00, two had redundant or nonsensical conditions. A real-vs-generated `distilroberta-base` discriminator (`0.795` ROC-AUC on filtered test cards, available via `--discriminator`) addresses part of this gap; next up is color conditioning and validating the judge against a larger set of human votes. More details in [Evaluation](docs/evaluation.md).
+**Post-training (`v4`, DPO):** distilling the filter + `distilroberta-base` discriminator (`0.795` ROC-AUC) into GPT-2 with DPO implemented from scratch more than doubles `N=1` reward (`0.175 → 0.390`), raises single-sample acceptance from `66.8%` to `84.4%`, cuts name copying from `20.0%` to `11.6%`, and improves `distinct-3` diversity (`0.497 → 0.527`). We also implemented RFT and GRPO on the same reward—including an ablation showing Goodhart's Law (`94.6%` mythic collapse at `β=0.04`) and its fix with tighter KL regularization (`β=0.20`). Full tables in [Evaluation](docs/evaluation.md).
 
 ## Quick start
 
@@ -63,7 +63,7 @@ The repo also includes a small character-level RNN for generating card names on 
 - [x] Best-of-N generation: filter, score, and select
 - [x] Real/generated discriminator as a better judge
 - [x] Color conditioning so rare combinations do not need forced decoding
-- [ ] Preference training (RFT, DPO, GRPO)
+- [x] Preference training (RFT, DPO, GRPO)
 - [ ] Modern small LLM with LoRA, plus card illustrations
 
 ## License and disclaimer

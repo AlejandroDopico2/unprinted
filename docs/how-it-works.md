@@ -39,3 +39,13 @@ For each card shown to the user, the generator produces four candidates and pass
 - **Score**: ranks surviving candidates by `coherence × novelty`. *Coherence* is the fraction of 3-word sequences in the rules text that appear in at least one real card; *novelty* penalizes cards that are too close to any single real card.
 
 Multiplying the two avoids the two obvious failure modes: copying a real card (high coherence, low novelty) and writing grammatical-looking gibberish (high novelty, low coherence). If all candidates fail the filter, the least bad one is returned with a warning.
+
+## Post-training alignment (RFT, DPO, GRPO)
+
+Supervised fine-tuning teaches GPT-2 how real cards look, but never tells it what *not* to generate. `src/unprinted/posttrain/` distills the shared judge (`quality × P(real)`, or `0` on filter rejection) directly into the model weights using three techniques implemented from scratch in PyTorch:
+
+- **RFT (`rft.py`)**: samples a pool of cards from SFT, keeps the highest-reward accepted examples, and runs a short fine-tuning pass on them.
+- **DPO (`dpo.py`)**: groups cards generated for the same `<COLORS>` prompt into `(chosen, rejected)` pairs with a clear reward margin, increasing `log pi_theta(y_w | x)` and decreasing `log pi_theta(y_l | x)` while staying anchored to the frozen SFT reference (`beta = 0.1`).
+- **GRPO (`grpo.py`)**: online RL in groups of `G` cards per prompt with group-relative normalized advantages (no critic network), PPO clipping, and Schulman's per-token KL penalty toward the frozen SFT reference.
+
+Among the three, **DPO** delivers the best balance of single-sample quality, diversity, and rarity fidelity without reward hacking (see [Evaluation](evaluation.md#post-training-sft-rft-dpo-grpo)).
